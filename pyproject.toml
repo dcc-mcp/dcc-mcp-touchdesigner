@@ -24,7 +24,7 @@ classifiers = [
     "Topic :: Multimedia :: Graphics",
 ]
 
-dependencies = ["dcc-mcp-core>=0.19.91,<1.0.0"]
+dependencies = ["dcc-mcp-core>=0.22.2,<1.0.0"]
 
 [project.optional-dependencies]
 dev = [
