@@ -9,7 +9,7 @@ before changing an installation.
 - An official TouchDesigner 2025 build on Windows or macOS.
 - TouchDesigner's Python 3.11 interpreter, or a Python 3.11 environment whose
   `site-packages` directory is exposed to TouchDesigner.
-- `dcc-mcp-touchdesigner` and `dcc-mcp-core>=0.19.91` installed in that exact
+- `dcc-mcp-touchdesigner` and `dcc-mcp-core>=0.22.2` installed in that exact
   interpreter.
 
 TouchDesigner reports the interpreter and version from the Textport:
@@ -143,7 +143,7 @@ management stays with pip or `TDPyEnvManager`.
 ## Troubleshooting
 
 - `preflight` failure: pass explicit `--dcc-path` and `--python` values, then
-  confirm the target is TouchDesigner 2025 with Python 3.11 and Core 0.19.91 or
+  confirm the target is TouchDesigner 2025 with Python 3.11 and Core 0.22.2 or
   newer.
 - `installation_state` is `partial` or `repair`: rerun
   `dcc-mcp-touchdesigner install --yes --json`. The installer only replaces

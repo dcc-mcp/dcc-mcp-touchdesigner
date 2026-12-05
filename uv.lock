@@ -634,17 +634,17 @@ wheels = [
 
 [[package]]
 name = "dcc-mcp-core"
-version = "0.20.1"
+version = "0.22.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "dcc-mcp-server" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/68/57/aba727cfe276532c45260509be8dd11d894c1511d0d7bb2ca9bd99f16214/dcc_mcp_core-0.20.1.tar.gz", hash = "sha256:302fd703810ace5bebb5d14ed3f5fb5bbf0b452ed30952d8f7ade75df067713d", size = 8890013, upload-time = "2026-08-12T03:33:40.383Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/64/62/b0fd86f71f14bae1dba6c6bb66b99589215dc990f1c1dd9749343bfc5f38/dcc_mcp_core-0.22.2.tar.gz", hash = "sha256:cc664ada35a2a9a2cd90959424fe16aeacc535b77894e247c40483253d327be2", size = 12975684, upload-time = "2026-11-28T14:32:30.344Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ec/13/7e725bef4be37681c9e096a8312a89bd80164d45176c5518c6c5b9daff34/dcc_mcp_core-0.20.1-cp38-abi3-macosx_10_12_x86_64.macosx_11_0_arm64.macosx_10_12_universal2.whl", hash = "sha256:533849e99077051cfefdb2cd967341120aa2bd8220103b976bc24be1889138da", size = 37628875, upload-time = "2026-08-12T03:33:31.968Z" },
-    { url = "https://files.pythonhosted.org/packages/98/0f/ebee241e76adb5ed6a7259e1d8e9269eed6ab6e5cfefe8219eb830ebb697/dcc_mcp_core-0.20.1-cp38-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:5fde3b32854ac32e1223ca384aec478eb4ece46ad8789431c0d1ee2c4ab785c3", size = 20315985, upload-time = "2026-08-12T03:33:34.288Z" },
-    { url = "https://files.pythonhosted.org/packages/0f/15/524d4d690f66b25f576207335bbfc8535542856e27dc4bbb09aec7eb3aff/dcc_mcp_core-0.20.1-cp38-abi3-win_amd64.whl", hash = "sha256:ff695d79e675c157bf8938a8202a7d99b7bb9172468fe0098a73a9c3791276e8", size = 20009233, upload-time = "2026-08-12T03:33:36.725Z" },
-    { url = "https://files.pythonhosted.org/packages/ce/13/23920f652aebf6cdbaaed2d965c2c7ab3213a8ab6365c28b81413647623b/dcc_mcp_core-0.20.1-py3-none-any.whl", hash = "sha256:2e4e6242931671c456dd682d54c91dd8ca23fd7a1a2cec4875dbcfd57d8c3ed4", size = 519921, upload-time = "2026-08-12T03:33:38.971Z" },
+    { url = "https://files.pythonhosted.org/packages/3e/dd/e70b534668bad372c89161539d25e5bac22afd462ed2628495c7db7285aa/dcc_mcp_core-0.22.2-cp38-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl", hash = "sha256:b0a52bca76f0d84dafbd185164648e7516d8bb8a3658258d48aee954026f1cd7", size = 42479267, upload-time = "2026-11-28T14:32:20.785Z" },
+    { url = "https://files.pythonhosted.org/packages/cb/e0/c9006e6d57164ba2e7fcc5ac60823f23f20ce755d41083d091184fef559b/dcc_mcp_core-0.22.2-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:02b398f4db8c949229d54bbd84642ec1a1d2a03d5932f38395f9da0aa64b6d98", size = 23221255, upload-time = "2026-11-28T14:32:23.725Z" },
+    { url = "https://files.pythonhosted.org/packages/1a/77/4f99a08d6b8a06ffa9274eb03615a1c7c3b173afe341410ab1a71cccee08/dcc_mcp_core-0.22.2-cp38-abi3-win_amd64.whl", hash = "sha256:3a10b21ce7484fe81c1c1cd3361aaf50b904ef09c883644c0f9c8691bd817272", size = 22644331, upload-time = "2026-11-28T14:32:26.726Z" },
+    { url = "https://files.pythonhosted.org/packages/9e/77/ec367cf6c76218713974e8d188759817093dd052ad8d202f2f033a0a18a1/dcc_mcp_core-0.22.2-py3-none-any.whl", hash = "sha256:5470831557c279143e231b8570a956fd07c2c5aa501e561c4c7d1d1292f239dc", size = 1025839, upload-time = "2026-11-28T14:32:28.93Z" },
 ]
 
 [[package]]
@@ -659,7 +659,7 @@ wheels = [
 
 [[package]]
 name = "dcc-mcp-touchdesigner"
-version = "0.1.0"
+version = "0.1.4"
 source = { editable = "." }
 dependencies = [
     { name = "dcc-mcp-core" },
@@ -682,7 +682,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "build", marker = "extra == 'dev'", specifier = ">=1.2" },
-    { name = "dcc-mcp-core", specifier = ">=0.19.91,<1.0.0" },
+    { name = "dcc-mcp-core", specifier = ">=0.22.2,<1.0.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=4.0" },
     { name = "pytest-mock", marker = "extra == 'dev'", specifier = ">=3.0" },

@@ -29,7 +29,7 @@ def _configure_preflight(tmp_path, monkeypatch, expected_python=None):
         assert Path(command[0]).samefile(expected_python)
         payload = {
             "python_version": "3.11.10",
-            "dcc-mcp-core": "0.20.8",
+            "dcc-mcp-core": "0.22.2",
             "dcc-mcp-touchdesigner": ADAPTER_VERSION,
             "site_packages": str(tmp_path / "venv" / "Lib" / "site-packages"),
         }
@@ -337,7 +337,7 @@ def test_target_preflight_rejects_missing_site_packages(monkeypatch):
 
     payload = {
         "python_version": "3.11.10",
-        "dcc-mcp-core": "0.20.8",
+        "dcc-mcp-core": "0.22.2",
         "dcc-mcp-touchdesigner": ADAPTER_VERSION,
         "site_packages": "",
     }
@@ -360,7 +360,7 @@ def test_target_preflight_reports_malformed_python_version(monkeypatch):
 
     payload = {
         "python_version": "unknown",
-        "dcc-mcp-core": "0.20.8",
+        "dcc-mcp-core": "0.22.2",
         "dcc-mcp-touchdesigner": ADAPTER_VERSION,
         "site_packages": "site-packages",
     }
@@ -552,7 +552,7 @@ def test_receipt_write_side_is_decoupled_from_the_report_field(tmp_path):
         "integration_root": str(root),
         "receipt_path": str(receipt),
         "adapter_version": ADAPTER_VERSION,
-        "core_version": "0.20.8",
+        "core_version": "0.22.2",
         "touchdesigner_version": "2025.30000",
         "dcc_path": "TouchDesigner.exe",
         "python": "python.exe",
@@ -593,7 +593,7 @@ def test_install_refuses_unowned_artifacts(tmp_path):
         "integration_root": str(root),
         "receipt_path": str(receipt),
         "adapter_version": ADAPTER_VERSION,
-        "core_version": "0.20.8",
+        "core_version": "0.22.2",
         "touchdesigner_version": "2025.30000",
         "dcc_path": "TouchDesigner.exe",
         "python": "python.exe",
@@ -618,7 +618,7 @@ def test_failed_upgrade_restores_previous_artifacts_and_receipt(tmp_path, monkey
         "integration_root": str(root),
         "receipt_path": str(receipt),
         "adapter_version": ADAPTER_VERSION,
-        "core_version": "0.20.8",
+        "core_version": "0.22.2",
         "touchdesigner_version": "2025.30000",
         "dcc_path": "TouchDesigner.exe",
         "python": "python.exe",
