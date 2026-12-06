@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.5](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/compare/v0.1.4...v0.1.5) (2026-12-05)
+
+
+### Bug Fixes
+
+* require dcc-mcp-core 0.22.2 for the shared registry ([#25](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/issues/25)) ([3e06dce](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/commit/3e06dce44f076a651ed3abf745b416b7d1933708))
+
+
+### Documentation
+
+* refresh the generated DCC-MCP host matrix pointer ([5b29273](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/commit/5b2927345075668a1df51afebe629f7aaeecd628))
+* refresh the generated DCC-MCP host matrix pointer ([248eea5](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/commit/248eea50839ae2763d18422ee16ef0e77cce746e))
+* refresh the generated DCC-MCP host matrix pointer ([#22](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/issues/22)) ([7ce4c5b](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/commit/7ce4c5b5a2d4db98eaa4e8f7df8464517b2fc93d))
+
 ## [0.1.4](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/compare/v0.1.3...v0.1.4) (2026-10-17)
 
 
