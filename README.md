@@ -34,11 +34,32 @@ Re-run the generator after changing the catalog.
 
 ## Install
 
-TouchDesigner 2025 uses Python 3.11. Install this package into the interpreter
-that TouchDesigner will import, inspect the machine-readable plan, and apply the
-receipt-owned integration:
+Install the official `dccmcp` CLI first. It is the standard path for enabling
+adapters and skills; the older `dcc-mcp-cli` name remains a compatibility alias
+for existing automation.
+
+Linux and macOS:
+
+```bash
+curl -fL https://raw.githubusercontent.com/dcc-mcp/dcc-mcp-cli/main/scripts/install-cli.sh -o install-cli.sh
+cat install-cli.sh
+sh ./install-cli.sh
+```
+
+Windows PowerShell:
+
+```powershell
+Invoke-WebRequest https://raw.githubusercontent.com/dcc-mcp/dcc-mcp-cli/main/scripts/install-cli.ps1 -OutFile .\install-cli.ps1
+Get-Content -Raw .\install-cli.ps1
+& .\install-cli.ps1
+```
+
+TouchDesigner 2025 uses Python 3.11. Confirm the CLI, then install this package
+into the interpreter that TouchDesigner will import, inspect the
+machine-readable plan, and apply the receipt-owned integration:
 
 ```text
+dccmcp doctor
 python -m pip install --upgrade dcc-mcp-touchdesigner
 dcc-mcp-touchdesigner install --dry-run --json
 dcc-mcp-touchdesigner install --yes --json
@@ -50,6 +71,14 @@ the installer returns one structured `file_edit` and exit code 50 until that
 edit and a restart are complete. See [install.md](install.md) for supported
 platforms, exact flags and exit codes, the `TDPyEnvManager`/Preferences manual
 route, upgrade, uninstall, verification, and recovery.
+
+After the adapter is running, use `dccmcp` for discovery and agent workflows:
+
+```text
+dccmcp list
+dccmcp wait-ready --dcc-type touchdesigner
+dccmcp search --dcc-type touchdesigner --query "inspect operator graph"
+```
 
 ## Start in TouchDesigner
 
@@ -110,7 +139,7 @@ py -3.11 -m pip install -e ".[dev]"
 pytest
 ruff check .
 ruff format --check .
-dcc-mcp-cli lint src/dcc_mcp_touchdesigner/skills/touchdesigner-scripting --warnings-as-errors
+dccmcp lint src/dcc_mcp_touchdesigner/skills/touchdesigner-scripting --warnings-as-errors
 python -m build
 python -m twine check dist/*
 ```

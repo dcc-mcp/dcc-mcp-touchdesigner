@@ -36,6 +36,15 @@ Core, or an adapter version that is not importable by the target interpreter.
 
 ## Agent quick path
 
+Install the official `dccmcp` CLI first and confirm it is available. It is the
+standard path for adapter discovery and agent workflows; `dcc-mcp-cli` remains
+a compatibility alias. See the [README](README.md#install) for the
+platform-specific CLI installation commands.
+
+```text
+dccmcp doctor
+```
+
 Install the package into the target Python 3.11 environment, then inspect the
 machine-readable plan before applying it:
 
@@ -62,12 +71,18 @@ After restart, inspect and verify the installation:
 ```text
 dcc-mcp-touchdesigner status --json
 dcc-mcp-touchdesigner verify --json
+dccmcp list
+dccmcp wait-ready --dcc-type touchdesigner
 ```
 
 `verify` succeeds only when the staged artifacts match the receipt, the target
 interpreter imports both packages, no latest bootstrap error is recorded, the
 Core readiness checks pass, and the read-only
 `touchdesigner_scripting__get_project_info` probe succeeds.
+
+Use `dccmcp describe <slug-from-search>` with a slug returned by `dccmcp search`
+before calling a typed tool from an agent session. Do not construct tool slugs
+by hand.
 
 ## Manual path
 
