@@ -1,5 +1,10 @@
 # Installing dcc-mcp-touchdesigner
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dcc-buddy-touchdesigner-icon-dark.svg">
+  <img align="right" src="docs/assets/dcc-buddy-touchdesigner-icon.svg" width="32" height="32" alt="">
+</picture>
+
 This is the canonical TouchDesigner adapter runbook. Agents should read the
 [raw file](https://raw.githubusercontent.com/dcc-mcp/dcc-mcp-touchdesigner/main/install.md)
 before changing an installation.

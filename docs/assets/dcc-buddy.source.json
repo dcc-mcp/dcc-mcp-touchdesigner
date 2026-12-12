@@ -1,0 +1,31 @@
+{
+  "product": "DCC Buddy",
+  "host": "touchdesigner",
+  "source": "dcc-mcp/artwork",
+  "revision": "93d5f7b55ddb6877c1e3857d3e64252e6b17d667",
+  "version": "0.2.0-rc.1",
+  "manifest": "studio/adapters/manifest.json",
+  "manifestSha256": "29e3a18cd433cdf2c53e8a2fc39cbd134d61b2cbda1989c59490e35a804f4e74",
+  "assets": [
+    {
+      "path": "docs/assets/dcc-mcp-touchdesigner.svg",
+      "source": "studio/adapters/touchdesigner/lockup-light.svg",
+      "sha256": "c2e6c2df40a3c9006299664d797880531850a27aac562e32ec86e6f2625d1c46"
+    },
+    {
+      "path": "docs/assets/dcc-buddy-touchdesigner-dark.svg",
+      "source": "studio/adapters/touchdesigner/lockup-dark.svg",
+      "sha256": "bde6c91754a44eb85900af4a0595a1301bc5241a9f53ec4fbfb79733be59a044"
+    },
+    {
+      "path": "docs/assets/dcc-buddy-touchdesigner-icon.svg",
+      "source": "studio/adapters/touchdesigner/icon-light.svg",
+      "sha256": "bd43ac65f67506cc1ff51e224c10717ed5a72390411362b160d594ad75864294"
+    },
+    {
+      "path": "docs/assets/dcc-buddy-touchdesigner-icon-dark.svg",
+      "source": "studio/adapters/touchdesigner/icon-dark.svg",
+      "sha256": "96cada21067b9a99662341627983409b6443da6dae7f30a355da053693147b72"
+    }
+  ]
+}
