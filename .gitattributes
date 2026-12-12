@@ -1,0 +1,5 @@
+# Keep the reviewed adapter SVG bytes stable across checkouts.
+/docs/assets/dcc-mcp-touchdesigner.svg text eol=lf
+/docs/assets/dcc-buddy-touchdesigner-dark.svg text eol=lf
+/docs/assets/dcc-buddy-touchdesigner-icon.svg text eol=lf
+/docs/assets/dcc-buddy-touchdesigner-icon-dark.svg text eol=lf
