@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.6](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/compare/v0.1.5...v0.1.6) (2026-12-12)
+
+
+### Features
+
+* refresh DCC Buddy branding for TouchDesigner ([83d5c47](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/commit/83d5c476e0464112352be9abd52c5d5e0265d9e6))
+* refresh DCC Buddy branding for TouchDesigner ([89eb56b](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/commit/89eb56b0841a468707830e42310bea3e8198e551))
+
 ## [0.1.5](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/compare/v0.1.4...v0.1.5) (2026-12-05)
 
 
