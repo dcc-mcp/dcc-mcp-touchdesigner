@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.7](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/compare/v0.1.6...v0.1.7) (2026-12-18)
+
+
+### Bug Fixes
+
+* raise DCC-MCP Core baseline to 0.22.2 ([96753ff](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/commit/96753ffbfb7f5e665643979b30e7839d8f5103e2))
+
 ## [0.1.6](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/compare/v0.1.5...v0.1.6) (2026-12-12)
 
 
