@@ -343,12 +343,14 @@ def inspect_network_errors(
     warnings_reason: Optional[str] = None
     for operator in operators:
         operator_path = _bounded_text(getattr(operator, "path", operator), max_chars=1_024)
-        for level, attribute in (("error", "errors"), ("warning", "warnings")):
-            messages, available, reason = _host_messages(operator, attribute)
-            if level == "warning":
-                if not available:
-                    warnings_available = False
-                    warnings_reason = reason
+        diagnostic_streams = (
+            ("error", *_host_messages(operator, "errors")),
+            ("warning", *_host_messages(operator, "warnings")),
+        )
+        for level, messages, available, reason in diagnostic_streams:
+            if level == "warning" and not available:
+                warnings_available = False
+                warnings_reason = reason
             for message in messages:
                 if len(entries) >= bounded_max:
                     truncated = True
