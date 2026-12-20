@@ -13,7 +13,7 @@ metadata:
 
 # TouchDesigner Scripting
 
-Use these 19 bounded tools to inspect, author, connect, validate, save, and
+Use these 21 bounded tools to inspect, author, connect, validate, save, and
 capture a live TouchDesigner project. Every tool declares `affinity: main`;
 never access TouchDesigner operators from a background thread.
 
@@ -22,17 +22,22 @@ never access TouchDesigner operators from a background thread.
 1. Call `get_project_info` and `list_operators` before editing.
 2. Use `inspect_operator`, `inspect_connections`, and `get_op_parameters` to
    capture the exact pre-mutation state.
-3. Use `create_operator` with documented type names such as `noiseTOP` and
+3. Use `inspect_network_errors` after graph changes to collect bounded
+   recursive errors and warnings with node paths. `scriptOP` callback
+   exceptions are a host boundary and are not guaranteed to appear in these
+   streams. Use `profile_cook_times` to rank bounded `cookTime` and
+   `childrenCookTime` hotspots below a component.
+4. Use `create_operator` with documented type names such as `noiseTOP` and
    `levelTOP`; wire them with `connect_operators`.
-4. Use `set_op_parameter`, `pulse_op_parameter`, `set_operator_flags`,
+5. Use `set_op_parameter`, `pulse_op_parameter`, `set_operator_flags`,
    `set_operator_layout`, or `disconnect_operator_input` for one explicitly
    addressed mutation.
-5. Read/write arbitrary Unicode Text/Table DAT content without a language
+6. Read/write arbitrary Unicode Text/Table DAT content without a language
    allowlist, using SHA-256 optimistic concurrency, and control root time
    through the typed timeline tools.
-6. Export a representative TOP with `capture_top` and save the project with
+7. Export a representative TOP with `capture_top` and save the project with
    `save_project`; both return artifact hashes.
-7. Use `delete_operator` only for explicitly named non-root nodes.
+8. Use `delete_operator` only for explicitly named non-root nodes.
 
 ## Safety
 
