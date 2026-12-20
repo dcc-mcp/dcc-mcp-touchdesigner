@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.8](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/compare/v0.1.7...v0.1.8) (2026-12-20)
+
+
+### Features
+
+* add TouchDesigner diagnostics and cook profiling ([1e28281](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/commit/1e282817be6ba7c6b17922e41f106e943ec38f7f))
+* add TouchDesigner diagnostics and cook profiling ([f71ec8f](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/commit/f71ec8f8273f1e090a73db6ac7fc8cda457d7004))
+
+
+### Bug Fixes
+
+* harden TouchDesigner diagnostics traversal ([3ba3842](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/commit/3ba3842eb33a658a0de2dfbdfafea9ead8044382))
+* preserve warning capability when diagnostics truncate ([59b5989](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/commit/59b59894126af00e34e08ab84c8d411844c62246))
+
 ## [0.1.7](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/compare/v0.1.6...v0.1.7) (2026-12-18)
 
 
