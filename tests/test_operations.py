@@ -249,6 +249,61 @@ def test_recursive_diagnostics_degrades_without_warnings_and_truncates(fake_td):
         inspect_network_errors("/missing")
 
 
+def test_diagnostics_ignore_empty_host_strings_and_keep_non_empty_strings(fake_td):
+    from dcc_mcp_touchdesigner.operations import inspect_network_errors
+
+    project = fake_td._operators["/project1"]
+    project.errors = lambda recurse=False: ""
+    project.warnings = lambda recurse=False: "  "
+    top = fake_td._operators["/project1/noise1"]
+    top.errors = lambda: "render failed"
+    top.warnings = lambda: "shader fallback"
+
+    diagnostics = inspect_network_errors("/project1", max_entries=2)
+
+    assert diagnostics["count"] == 2
+    assert [(entry["level"], entry["message"]) for entry in diagnostics["entries"]] == [
+        ("error", "render failed"),
+        ("warning", "shader fallback"),
+    ]
+
+
+def test_diagnostics_handles_deep_and_tree_truncated_graphs(fake_td):
+    from dcc_mcp_touchdesigner.operations import inspect_network_errors
+
+    root = fake_td._operators["/project1"]
+    current = root
+    for index in range(1_100):
+        child = _Operator(f"deep{index}", f"{current.path}/deep{index}")
+        current.children.append(child)
+        current = child
+
+    diagnostics = inspect_network_errors("/project1", max_entries=1)
+    assert diagnostics["scanned_nodes"] == 1_103
+    assert diagnostics["truncated"] is False
+
+    root.children = [_Operator(f"child{index}", f"/project1/child{index}") for index in range(5_001)]
+    diagnostics = inspect_network_errors("/project1", max_entries=1)
+    assert diagnostics["truncated"] is True
+    assert diagnostics["scanned_nodes"] == 5_000
+
+
+def test_diagnostics_report_unreadable_error_stream_and_protect_fallback(fake_td):
+    from dcc_mcp_touchdesigner.operations import inspect_network_errors
+
+    project = fake_td._operators["/project1"]
+
+    def broken_stream(*args, **kwargs):
+        if kwargs:
+            raise TypeError("legacy host")
+        raise RuntimeError("stream unavailable")
+
+    project.errors = broken_stream
+    diagnostics = inspect_network_errors("/project1")
+    assert diagnostics["errors"]["available"] is False
+    assert "stream unavailable" in diagnostics["errors"]["unavailable_reason"]
+
+
 def test_create_connect_update_and_delete(fake_td):
     from dcc_mcp_touchdesigner.operations import (
         connect_operators,

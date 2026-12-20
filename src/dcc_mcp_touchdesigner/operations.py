@@ -283,20 +283,13 @@ def inspect_operator(path: str) -> dict[str, Any]:
 
 def _operator_tree(root: Any, *, limit: int) -> tuple[list[Any], bool]:
     operators: list[Any] = []
-    truncated = False
-
-    def visit(operator: Any) -> None:
-        nonlocal truncated
-        if len(operators) >= limit:
-            truncated = True
-            return
+    stack = [root]
+    while stack and len(operators) < limit:
+        operator = stack.pop()
         operators.append(operator)
-        for child in getattr(operator, "children", ()):
-            visit(child)
-            if truncated:
-                return
-
-    visit(root)
+        children = list(getattr(operator, "children", ()))
+        stack.extend(reversed(children))
+    truncated = bool(stack)
     return operators, truncated
 
 
@@ -310,12 +303,17 @@ def _host_messages(operator: Any, attribute: str) -> tuple[list[Any], bool, Opti
     try:
         messages = stream(recurse=False)
     except TypeError:
-        messages = stream()
+        try:
+            messages = stream()
+        except Exception as exc:
+            return [], False, f"OP.{attribute} could not be read: {_bounded_text(exc, max_chars=512)}"
     except Exception as exc:
         return [], False, f"OP.{attribute} could not be read: {_bounded_text(exc, max_chars=512)}"
     if messages is None:
         return [], True, None
     if isinstance(messages, (str, bytes)):
+        if not messages.strip():
+            return [], True, None
         return [messages], True, None
     try:
         return list(messages), True, None
@@ -338,22 +336,30 @@ def inspect_network_errors(
     )
     operators, tree_truncated = _operator_tree(root, limit=MAX_DIAGNOSTIC_ENTRIES)
     entries: list[dict[str, str]] = []
-    truncated = tree_truncated
+    entries_truncated = False
+    scanned_nodes = 0
+    errors_available = True
+    errors_reason: Optional[str] = None
     warnings_available = True
     warnings_reason: Optional[str] = None
     for operator in operators:
+        scanned_nodes += 1
         operator_path = _bounded_text(getattr(operator, "path", operator), max_chars=1_024)
         diagnostic_streams = (
             ("error", *_host_messages(operator, "errors")),
             ("warning", *_host_messages(operator, "warnings")),
         )
-        for level, messages, available, reason in diagnostic_streams:
-            if level == "warning" and not available:
+        for level, _, available, reason in diagnostic_streams:
+            if level == "error" and not available:
+                errors_available = False
+                errors_reason = reason
+            elif level == "warning" and not available:
                 warnings_available = False
                 warnings_reason = reason
+        for level, messages, available, reason in diagnostic_streams:
             for message in messages:
                 if len(entries) >= bounded_max:
-                    truncated = True
+                    entries_truncated = True
                     break
                 entries.append(
                     {
@@ -362,17 +368,21 @@ def inspect_network_errors(
                         "message": _bounded_text(message),
                     }
                 )
-            if truncated:
+            if entries_truncated:
                 break
-        if truncated:
+        if entries_truncated:
             break
     return {
         "path": str(getattr(root, "path", path)),
         "entries": entries,
         "count": len(entries),
         "max_entries": bounded_max,
-        "truncated": truncated,
-        "scanned_nodes": len(operators),
+        "truncated": tree_truncated or entries_truncated,
+        "scanned_nodes": scanned_nodes,
+        "errors": {
+            "available": errors_available,
+            "unavailable_reason": errors_reason,
+        },
         "warnings": {
             "available": warnings_available,
             "unavailable_reason": warnings_reason,

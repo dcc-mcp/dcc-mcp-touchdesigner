@@ -29,15 +29,15 @@ never access TouchDesigner operators from a background thread.
    `childrenCookTime` hotspots below a component.
 4. Use `create_operator` with documented type names such as `noiseTOP` and
    `levelTOP`; wire them with `connect_operators`.
-4. Use `set_op_parameter`, `pulse_op_parameter`, `set_operator_flags`,
+5. Use `set_op_parameter`, `pulse_op_parameter`, `set_operator_flags`,
    `set_operator_layout`, or `disconnect_operator_input` for one explicitly
    addressed mutation.
-5. Read/write arbitrary Unicode Text/Table DAT content without a language
+6. Read/write arbitrary Unicode Text/Table DAT content without a language
    allowlist, using SHA-256 optimistic concurrency, and control root time
    through the typed timeline tools.
-6. Export a representative TOP with `capture_top` and save the project with
+7. Export a representative TOP with `capture_top` and save the project with
    `save_project`; both return artifact hashes.
-7. Use `delete_operator` only for explicitly named non-root nodes.
+8. Use `delete_operator` only for explicitly named non-root nodes.
 
 ## Safety
 
