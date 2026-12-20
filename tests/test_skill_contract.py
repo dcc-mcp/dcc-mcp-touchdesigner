@@ -26,9 +26,11 @@ def test_tools_yaml_exposes_typed_authoring_and_artifact_chain():
         "get_project_info",
         "get_timeline_state",
         "inspect_connections",
+        "inspect_network_errors",
         "inspect_operator",
         "list_operators",
         "pulse_op_parameter",
+        "profile_cook_times",
         "save_project",
         "set_dat_content",
         "set_op_parameter",
@@ -43,7 +45,7 @@ def test_tools_yaml_exposes_typed_authoring_and_artifact_chain():
     assert by_name["capture_top"]["input_schema"]["required"] == ["path", "output_path"]
     assert by_name["save_project"]["input_schema"]["required"] == ["path"]
     assert "execute_python" not in by_name
-    assert len(tools) == 19
+    assert len(tools) == 21
 
     frontmatter = yaml.safe_load((SKILL_ROOT / "SKILL.md").read_text(encoding="utf-8").split("---", 2)[1])
     assert frontmatter["metadata"]["dcc-mcp"]["version"] == version("dcc-mcp-touchdesigner")

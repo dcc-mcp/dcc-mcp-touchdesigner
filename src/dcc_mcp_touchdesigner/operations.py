@@ -16,6 +16,12 @@ DEFAULT_OPERATOR_RESULTS = 500
 MAX_PARAMETER_NAMES = 256
 MAX_PARAMETER_RESULTS = 2_000
 DEFAULT_PARAMETER_RESULTS = 500
+MAX_DIAGNOSTIC_ENTRIES = 5_000
+DEFAULT_DIAGNOSTIC_ENTRIES = 500
+MAX_COOK_NODES = 5_000
+DEFAULT_COOK_NODES = 5_000
+MAX_COOK_HOTSPOTS = 500
+DEFAULT_COOK_HOTSPOTS = 10
 MAX_JSON_VALUE_BYTES = 64 * 1024
 MAX_DAT_BYTES = 1 * 1024 * 1024
 MAX_TEXT_CHARS = 4_096
@@ -272,6 +278,147 @@ def inspect_operator(path: str) -> dict[str, Any]:
             "frame": float(getattr(operator, "cookFrame", 0.0)),
             "time_ms": float(getattr(operator, "cookTime", 0.0)),
         },
+    }
+
+
+def _operator_tree(root: Any, *, limit: int) -> tuple[list[Any], bool]:
+    operators: list[Any] = []
+    truncated = False
+
+    def visit(operator: Any) -> None:
+        nonlocal truncated
+        if len(operators) >= limit:
+            truncated = True
+            return
+        operators.append(operator)
+        for child in getattr(operator, "children", ()):
+            visit(child)
+            if truncated:
+                return
+
+    visit(root)
+    return operators, truncated
+
+
+def _host_messages(operator: Any, attribute: str) -> tuple[list[Any], bool, Optional[str]]:
+    """Read one host diagnostic stream, preserving old-host capability state."""
+    if not hasattr(operator, attribute):
+        return [], False, f"TouchDesigner host does not expose OP.{attribute}"
+    stream = getattr(operator, attribute)
+    if not callable(stream):
+        return [], False, f"TouchDesigner host does not expose callable OP.{attribute}"
+    try:
+        messages = stream(recurse=False)
+    except TypeError:
+        messages = stream()
+    except Exception as exc:
+        return [], False, f"OP.{attribute} could not be read: {_bounded_text(exc, max_chars=512)}"
+    if messages is None:
+        return [], True, None
+    if isinstance(messages, (str, bytes)):
+        return [messages], True, None
+    try:
+        return list(messages), True, None
+    except TypeError:
+        return [messages], True, None
+
+
+def inspect_network_errors(
+    path: str,
+    *,
+    max_entries: int = DEFAULT_DIAGNOSTIC_ENTRIES,
+) -> dict[str, Any]:
+    """Collect bounded recursive errors and warnings with exact operator paths."""
+    root = _resolve_operator(path)
+    bounded_max = _bounded_int(
+        max_entries,
+        field="max_entries",
+        minimum=1,
+        maximum=MAX_DIAGNOSTIC_ENTRIES,
+    )
+    operators, tree_truncated = _operator_tree(root, limit=MAX_DIAGNOSTIC_ENTRIES)
+    entries: list[dict[str, str]] = []
+    truncated = tree_truncated
+    warnings_available = True
+    warnings_reason: Optional[str] = None
+    for operator in operators:
+        operator_path = _bounded_text(getattr(operator, "path", operator), max_chars=1_024)
+        for level, attribute in (("error", "errors"), ("warning", "warnings")):
+            messages, available, reason = _host_messages(operator, attribute)
+            if level == "warning":
+                if not available:
+                    warnings_available = False
+                    warnings_reason = reason
+            for message in messages:
+                if len(entries) >= bounded_max:
+                    truncated = True
+                    break
+                entries.append(
+                    {
+                        "level": level,
+                        "path": operator_path,
+                        "message": _bounded_text(message),
+                    }
+                )
+            if truncated:
+                break
+        if truncated:
+            break
+    return {
+        "path": str(getattr(root, "path", path)),
+        "entries": entries,
+        "count": len(entries),
+        "max_entries": bounded_max,
+        "truncated": truncated,
+        "scanned_nodes": len(operators),
+        "warnings": {
+            "available": warnings_available,
+            "unavailable_reason": warnings_reason,
+        },
+        "scriptOP_boundary": (
+            "Errors raised inside scriptOP callbacks are not guaranteed to appear in OP.errors or OP.warnings."
+        ),
+    }
+
+
+def profile_cook_times(
+    path: str,
+    *,
+    top_n: int = DEFAULT_COOK_HOTSPOTS,
+    max_nodes: int = DEFAULT_COOK_NODES,
+) -> dict[str, Any]:
+    """Return bounded Cook-time hotspots for an operator subtree."""
+    root = _resolve_operator(path)
+    bounded_top_n = _bounded_int(top_n, field="top_n", minimum=1, maximum=MAX_COOK_HOTSPOTS)
+    bounded_max_nodes = _bounded_int(max_nodes, field="max_nodes", minimum=1, maximum=MAX_COOK_NODES)
+    operators, truncated = _operator_tree(root, limit=bounded_max_nodes)
+    hotspots: list[dict[str, Any]] = []
+    for operator in operators:
+        cook_time = _bounded_number(
+            getattr(operator, "cookTime", 0.0), field="cookTime", minimum=0.0, maximum=1_000_000.0
+        )
+        children_cook_time = _bounded_number(
+            getattr(operator, "childrenCookTime", 0.0),
+            field="childrenCookTime",
+            minimum=0.0,
+            maximum=1_000_000.0,
+        )
+        hotspots.append(
+            {
+                "operator": operator_summary(operator),
+                "cook_time_ms": cook_time,
+                "children_cook_time_ms": children_cook_time,
+                "total_time_ms": cook_time + children_cook_time,
+            }
+        )
+    hotspots.sort(key=lambda item: (item["total_time_ms"], item["cook_time_ms"]), reverse=True)
+    return {
+        "path": str(getattr(root, "path", path)),
+        "hotspots": hotspots[:bounded_top_n],
+        "top_n": bounded_top_n,
+        "scanned_nodes": len(operators),
+        "max_nodes": bounded_max_nodes,
+        "truncated": truncated,
     }
 
 
@@ -862,9 +1009,11 @@ __all__ = [
     "get_project_info",
     "get_timeline_state",
     "inspect_connections",
+    "inspect_network_errors",
     "inspect_operator",
     "list_operators",
     "operator_summary",
+    "profile_cook_times",
     "pulse_operator_parameter",
     "save_project",
     "set_dat_content",

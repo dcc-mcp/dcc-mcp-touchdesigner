@@ -13,7 +13,7 @@ metadata:
 
 # TouchDesigner Scripting
 
-Use these 19 bounded tools to inspect, author, connect, validate, save, and
+Use these 21 bounded tools to inspect, author, connect, validate, save, and
 capture a live TouchDesigner project. Every tool declares `affinity: main`;
 never access TouchDesigner operators from a background thread.
 
@@ -22,7 +22,12 @@ never access TouchDesigner operators from a background thread.
 1. Call `get_project_info` and `list_operators` before editing.
 2. Use `inspect_operator`, `inspect_connections`, and `get_op_parameters` to
    capture the exact pre-mutation state.
-3. Use `create_operator` with documented type names such as `noiseTOP` and
+3. Use `inspect_network_errors` after graph changes to collect bounded
+   recursive errors and warnings with node paths. `scriptOP` callback
+   exceptions are a host boundary and are not guaranteed to appear in these
+   streams. Use `profile_cook_times` to rank bounded `cookTime` and
+   `childrenCookTime` hotspots below a component.
+4. Use `create_operator` with documented type names such as `noiseTOP` and
    `levelTOP`; wire them with `connect_operators`.
 4. Use `set_op_parameter`, `pulse_op_parameter`, `set_operator_flags`,
    `set_operator_layout`, or `disconnect_operator_input` for one explicitly

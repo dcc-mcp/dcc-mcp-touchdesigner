@@ -89,6 +89,9 @@ class _Operator:
         self.nodeHeight = 100
         self.cookFrame = 100.0
         self.cookTime = 0.25
+        self.childrenCookTime = 0.5
+        self._errors = []
+        self._warnings = []
         self.destroyed = False
 
     def __str__(self) -> str:
@@ -96,6 +99,12 @@ class _Operator:
 
     def pars(self):
         return list(self.par._parameters.values())
+
+    def errors(self, recurse=False):
+        return list(self._errors)
+
+    def warnings(self, recurse=False):
+        return list(self._warnings)
 
     def create(self, operator_type: str, name: Optional[str] = None):
         operator_name = name or f"{operator_type}1"
@@ -196,6 +205,48 @@ def test_project_and_operator_inspection(fake_td):
     assert inspected["operator"]["path"] == "/project1/noise1"
     assert inspected["flags"]["display"] is True
     assert inspected["cook"]["frame"] == 100.0
+
+
+def test_recursive_diagnostics_and_cook_hotspots_are_bounded(fake_td):
+    from dcc_mcp_touchdesigner.operations import inspect_network_errors, profile_cook_times
+
+    project = fake_td._operators["/project1"]
+    top = fake_td._operators["/project1/noise1"]
+    project._errors = ["missing source"]
+    top._warnings = ["shader fallback"]
+    top.cookTime = 4.0
+    top.childrenCookTime = 2.0
+
+    diagnostics = inspect_network_errors("/project1", max_entries=2)
+    profile = profile_cook_times("/project1", top_n=1)
+
+    assert diagnostics["count"] == 2
+    assert diagnostics["truncated"] is False
+    assert {(entry["level"], entry["path"]) for entry in diagnostics["entries"]} == {
+        ("error", "/project1"),
+        ("warning", "/project1/noise1"),
+    }
+    assert diagnostics["scriptOP_boundary"]
+    assert profile["scanned_nodes"] == 3
+    assert profile["hotspots"][0]["operator"]["path"] == "/project1/noise1"
+    assert profile["hotspots"][0]["total_time_ms"] == 6.0
+
+
+def test_recursive_diagnostics_degrades_without_warnings_and_truncates(fake_td):
+    from dcc_mcp_touchdesigner.operations import TouchDesignerOperationError, inspect_network_errors
+
+    project = fake_td._operators["/project1"]
+    project._errors = ["first", "second"]
+    project.warnings = None
+
+    diagnostics = inspect_network_errors("/project1", max_entries=1)
+    assert diagnostics["count"] == 1
+    assert diagnostics["truncated"] is True
+    assert diagnostics["warnings"]["available"] is False
+    assert "does not expose" in diagnostics["warnings"]["unavailable_reason"]
+
+    with pytest.raises(TouchDesignerOperationError, match="operator not found"):
+        inspect_network_errors("/missing")
 
 
 def test_create_connect_update_and_delete(fake_td):
