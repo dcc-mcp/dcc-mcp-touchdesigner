@@ -57,6 +57,13 @@ Get-Content -Raw .\install-cli.ps1
 & .\install-cli.ps1
 ```
 
+If PowerShell blocks `install-cli.ps1` under the default `Restricted`
+execution policy, run the inspected script with a process-scoped bypass:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install-cli.ps1
+```
+
 TouchDesigner 2025 uses Python 3.11. Confirm the CLI, then install this package
 into the interpreter that TouchDesigner will import, inspect the
 machine-readable plan, and apply the receipt-owned integration:
