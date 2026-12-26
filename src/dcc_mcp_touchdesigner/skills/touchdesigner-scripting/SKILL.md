@@ -50,7 +50,11 @@ never access TouchDesigner operators from a background thread.
 - `open_project` only accepts absolute `.toe` paths inside
   `DCC_MCP_TOUCHDESIGNER_ALLOWED_PROJECT_ROOTS` (falling back to the active
   project folder when configured); traversal and out-of-bounds paths are
-  rejected before loading. Hosts without a live `td` runtime or callable
+  rejected before loading. Pre-load size and SHA-256 inspection read from one
+  opened regular-file descriptor (walking with `dir_fd` / `O_NOFOLLOW` where
+  supported). Because TouchDesigner's `project.load()` accepts only a path
+  string, restrict write access on allowed project directories to trusted
+  principals. Hosts without a live `td` runtime or callable
   `project.load()` / `project.save()` report `host_limited`.
 - `/` cannot be deleted.
 - Recursive graph, parameter, connector, JSON, and DAT results have explicit

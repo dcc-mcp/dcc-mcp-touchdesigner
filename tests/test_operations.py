@@ -1009,6 +1009,125 @@ def test_parameter_values_match_distinguishes_bool_from_int():
     assert parameter_values_match(True, True) is True
     assert parameter_values_match(True, 1) is False
     assert parameter_values_match(False, 0) is False
+    assert parameter_values_match(1000000, 1000001) is False
+    assert parameter_values_match(1000000, 1000000) is True
+    assert parameter_values_match(10**20, 10**20 + 1) is False
     assert parameter_values_match(1, 1.0) is True
+    assert parameter_values_match(1.0, 1) is True
     assert parameter_values_match(1.0, 1.0 + 1e-10) is True
     assert parameter_values_match(1.0, 1.5) is False
+
+
+def test_set_op_parameter_rejects_clamped_integer(fake_td):
+    set_param_script = _load_script("set_op_parameter")
+
+    class _ClampingIntParameter(_Parameter):
+        isMenu = False
+
+        @property
+        def val(self):
+            return self._val
+
+        @val.setter
+        def val(self, value):
+            self._val = min(int(value), 1000000)
+
+    fake_td._operators["/project1/noise1"].par = _ParameterCollection([_ClampingIntParameter("seed", 0)])
+    result = set_param_script.main(path="/project1/noise1", parameter="seed", value=1000001)
+    assert result["success"] is False
+    assert result["error"] == "postcondition_unverified"
+    assert result["postcondition"]["verified"] is False
+    assert result["postcondition"]["actual"] == 1000000
+    assert result["postcondition"]["expected"] == 1000001
+
+
+def test_set_op_parameter_canonicalizes_menu_index_against_menu_names(fake_td):
+    set_param_script = _load_script("set_op_parameter")
+
+    class _MenuParameter(_Parameter):
+        menuNames = ["Off", "On"]
+
+        def __init__(self, name: str, value: str, *, clamp_to: Optional[str] = None, is_menu: Optional[bool] = None):
+            self._clamp_to = clamp_to
+            if is_menu is not None:
+                self.isMenu = is_menu
+            super().__init__(name, value)
+
+        @property
+        def val(self):
+            return self._val
+
+        @val.setter
+        def val(self, value):
+            if self._clamp_to is not None:
+                self._val = self._clamp_to
+            elif type(value) is int and 0 <= value < len(self.menuNames):
+                self._val = self.menuNames[value]
+            elif type(value) is int:
+                self._val = self.menuNames[-1]
+            else:
+                self._val = value
+
+    # Valid menu index resolves to menuNames[1] == "On" even when isMenu is omitted.
+    fake_td._operators["/project1/noise1"].par = _ParameterCollection([_MenuParameter("mode", "Off")])
+    ok = set_param_script.main(path="/project1/noise1", parameter="mode", value=1)
+    assert ok["success"] is True
+    assert ok["postcondition"]["verified"] is True
+    assert ok["postcondition"]["expected"] == "On"
+    assert ok["postcondition"]["actual"] == "On"
+
+    # Clamped menu write must still fail verification.
+    fake_td._operators["/project1/noise1"].par = _ParameterCollection([_MenuParameter("mode", "Off", clamp_to="Off")])
+    clamped = set_param_script.main(path="/project1/noise1", parameter="mode", value=1)
+    assert clamped["success"] is False
+    assert clamped["error"] == "postcondition_unverified"
+    assert clamped["postcondition"]["expected"] == "On"
+    assert clamped["postcondition"]["actual"] == "Off"
+
+    # Out-of-range menu index must not be silently canonicalized to a clamped option.
+    fake_td._operators["/project1/noise1"].par = _ParameterCollection([_MenuParameter("mode", "Off")])
+    oob = set_param_script.main(path="/project1/noise1", parameter="mode", value=5)
+    assert oob["success"] is False
+    assert oob["error"] == "postcondition_unverified"
+    assert oob["postcondition"]["expected"] == 5
+    assert oob["postcondition"]["actual"] == "On"
+
+    # Non-menu parameter explicitly declaring isMenu=False ignores menuNames.
+    fake_td._operators["/project1/noise1"].par = _ParameterCollection([_MenuParameter("mode", "Off", is_menu=False)])
+    non_menu = set_param_script.main(path="/project1/noise1", parameter="mode", value=1)
+    assert non_menu["success"] is False
+    assert non_menu["error"] == "postcondition_unverified"
+    assert non_menu["postcondition"]["expected"] == 1
+    assert non_menu["postcondition"]["actual"] == "On"
+
+
+def test_open_project_rejects_post_validation_symlink_swap(fake_td, monkeypatch, tmp_path):
+    import errno
+    import os
+
+    from dcc_mcp_touchdesigner.operations import TouchDesignerOperationError, open_project
+
+    allowed_dir = tmp_path / "allowed"
+    allowed_dir.mkdir()
+    toe_file = allowed_dir / "scene.toe"
+    toe_file.write_bytes(b"toe")
+    monkeypatch.setenv("DCC_MCP_TOUCHDESIGNER_ALLOWED_PROJECT_ROOTS", str(allowed_dir))
+
+    def _raise_eloop(*_args, **_kwargs):
+        raise OSError(errno.ELOOP, "Too many levels of symbolic links")
+
+    monkeypatch.setattr(os, "open", _raise_eloop)
+    with pytest.raises(TouchDesignerOperationError, match="symlink after validation"):
+        open_project(str(toe_file))
+
+
+def test_open_project_rejects_non_regular_file(fake_td, monkeypatch, tmp_path):
+    from dcc_mcp_touchdesigner.operations import TouchDesignerOperationError, open_project
+
+    allowed_dir = tmp_path / "allowed"
+    dir_as_toe = allowed_dir / "folder.toe"
+    dir_as_toe.mkdir(parents=True)
+    monkeypatch.setenv("DCC_MCP_TOUCHDESIGNER_ALLOWED_PROJECT_ROOTS", str(allowed_dir))
+
+    with pytest.raises(TouchDesignerOperationError, match="not found"):
+        open_project(str(dir_as_toe))

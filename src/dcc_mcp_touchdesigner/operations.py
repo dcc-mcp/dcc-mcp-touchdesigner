@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import math
 import os
 import re
+import stat
 from pathlib import Path
 from typing import Any, Optional, Sequence, Union
 
@@ -1018,10 +1020,33 @@ def paths_match(actual: Any, expected: Any) -> bool:
     return left == right
 
 
+def expected_operator_parameter_value(path: str, parameter: str, value: Any) -> Any:
+    """Resolve the canonical expected readback value for a parameter assignment.
+
+    Menu parameters accept integer indices while ``Par.eval()`` returns the
+    selected name from ``menuNames``. Out-of-range indices, booleans, and
+    parameters with ``isMenu is False`` keep the raw requested value so host
+    clamping still fails postcondition verification.
+    """
+    if type(value) is int:
+        operator = _resolve_operator(path)
+        exact_parameter = _require_name(parameter, "parameter")
+        parameter_ref = operator.par[exact_parameter]
+        if parameter_ref is not None and getattr(parameter_ref, "isMenu", None) is not False:
+            menu_names = getattr(parameter_ref, "menuNames", None)
+            if isinstance(menu_names, (list, tuple)) and 0 <= value < len(menu_names):
+                selected = menu_names[value]
+                if isinstance(selected, str):
+                    return selected
+    return value
+
+
 def parameter_values_match(actual: Any, expected: Any) -> bool:
     """Compare a read-back parameter value without treating booleans as ints."""
     if isinstance(actual, bool) or isinstance(expected, bool):
         return type(actual) is type(expected) and actual is expected
+    if isinstance(actual, int) and isinstance(expected, int):
+        return actual == expected
     if isinstance(actual, (int, float)) and isinstance(expected, (int, float)):
         return (
             math.isfinite(float(actual))
@@ -1069,16 +1094,81 @@ def _allowed_roots_for_open(allowed_roots: Optional[Sequence[Union[str, Path]]])
     raise TouchDesignerOperationError(f"no allowed project directory is configured; set {ENV_ALLOWED_PROJECT_ROOTS}")
 
 
+def _read_regular_file_state(target: Path, *, root: Optional[Path] = None) -> tuple[int, str]:
+    """Read size and SHA-256 from one opened regular-file descriptor.
+
+    On platforms with ``dir_fd``, ``O_DIRECTORY``, and ``O_NOFOLLOW``, walks
+    from ``root`` without following symlinks so pre-load inspection binds to
+    the in-root regular file. Note that TouchDesigner's ``project.load()``
+    accepts only a path string, so callers must still restrict write access
+    on allowed project directories to trusted principals.
+    """
+    use_dir_fd = (
+        root is not None and hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_DIRECTORY") and os.open in os.supports_dir_fd
+    )
+    if use_dir_fd:
+        rel_parts = target.relative_to(root).parts
+        if not rel_parts:
+            raise TouchDesignerOperationError(f"project file not found: {target}")
+        dir_fd: Optional[int] = None
+        try:
+            dir_fd = os.open(str(root), os.O_RDONLY | os.O_DIRECTORY)
+            for part in rel_parts[:-1]:
+                next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dir_fd)
+                os.close(dir_fd)
+                dir_fd = next_fd
+            file_fd = os.open(rel_parts[-1], os.O_RDONLY | os.O_NOFOLLOW, dir_fd=dir_fd)
+        except OSError as exc:
+            if exc.errno == errno.ELOOP:
+                raise TouchDesignerOperationError(
+                    f"project path traversed a symlink after validation: {target}"
+                ) from exc
+            raise TouchDesignerOperationError(f"project file not found: {target}") from exc
+        finally:
+            if dir_fd is not None:
+                os.close(dir_fd)
+    else:
+        flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+        try:
+            file_fd = os.open(str(target), flags)
+        except OSError as exc:
+            if exc.errno == errno.ELOOP:
+                raise TouchDesignerOperationError(
+                    f"project path traversed a symlink after validation: {target}"
+                ) from exc
+            raise TouchDesignerOperationError(f"project file not found: {target}") from exc
+
+    try:
+        stream = os.fdopen(file_fd, "rb")
+    except Exception:
+        os.close(file_fd)
+        raise
+
+    with stream:
+        file_stat = os.fstat(stream.fileno())
+        if not stat.S_ISREG(file_stat.st_mode):
+            raise TouchDesignerOperationError(f"project file not found: {target}")
+        digest = hashlib.sha256()
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+        return file_stat.st_size, digest.hexdigest()
+
+
 def open_project(path: str, *, allowed_roots: Optional[Sequence[Union[str, Path]]] = None) -> dict[str, Any]:
-    """Open an existing .toe project inside allowed project directories."""
+    """Open an existing .toe project inside allowed project directories.
+
+    Containment and pre-load hashing bind to one opened regular-file handle
+    (using ``dir_fd`` and ``O_NOFOLLOW`` when supported by the OS). Because
+    TouchDesigner's ``project.load()`` only accepts a filesystem path string,
+    callers must restrict write access on allowed root directories to trusted
+    principals to prevent concurrent path replacement before the host opens it.
+    """
     target = _validate_toe_path(path)
     roots = _allowed_roots_for_open(allowed_roots)
-    if not any(_is_within_root(target, root) for root in roots):
+    matched_root = next((root for root in roots if _is_within_root(target, root)), None)
+    if matched_root is None:
         raise TouchDesignerOperationError(f"project path is outside allowed project directories: {target}")
-    if not target.is_file():
-        raise TouchDesignerOperationError(f"project file not found: {target}")
-    target_size = target.stat().st_size
-    target_hash = _sha256_file(target)
+    target_size, target_hash = _read_regular_file_state(target, root=matched_root)
 
     td = _td()
     project = td.project
@@ -1183,6 +1273,7 @@ __all__ = [
     "create_operator",
     "delete_operator",
     "disconnect_operator_input",
+    "expected_operator_parameter_value",
     "get_dat_content",
     "get_operator_parameters",
     "get_project_info",

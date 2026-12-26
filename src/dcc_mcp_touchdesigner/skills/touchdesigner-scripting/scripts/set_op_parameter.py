@@ -18,6 +18,7 @@ from dcc_mcp_core.runtime.postcondition import PostconditionCheck, apply_postcon
 from dcc_mcp_touchdesigner.api import skill_entry, skill_error, skill_exception, skill_success
 from dcc_mcp_touchdesigner.operations import (
     TouchDesignerOperationError,
+    expected_operator_parameter_value,
     parameter_values_match,
     read_operator_parameter_value,
     set_operator_parameter,
@@ -28,13 +29,14 @@ from dcc_mcp_touchdesigner.operations import (
 def main(path: str, parameter: str, value: Any) -> dict[str, Any]:
     try:
         update = set_operator_parameter(path, parameter, value)
+        expected = expected_operator_parameter_value(update["operator"]["path"], update["parameter"], value)
         result = skill_success("TouchDesigner parameter updated.", update=update)
         return apply_postcondition(
             result,
             PostconditionCheck(
                 "parameter_value_readback",
                 read=lambda: read_operator_parameter_value(update["operator"]["path"], update["parameter"]),
-                expected=value,
+                expected=expected,
                 equals=parameter_values_match,
                 description="Confirm the evaluated parameter value matches the requested value.",
             ),
