@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import Any
 
 from dcc_mcp_touchdesigner.api import skill_entry, skill_error, skill_exception, skill_success
-from dcc_mcp_touchdesigner.operations import TouchDesignerOperationError
+from dcc_mcp_touchdesigner.capability_tiers import build_touchdesigner_host_limited_error
+from dcc_mcp_touchdesigner.operations import TouchDesignerHostLimitedError, TouchDesignerOperationError
 from dcc_mcp_touchdesigner.operations import connect_operators as _connect_operators
 
 
@@ -24,6 +25,10 @@ def main(
             input_index=input_index,
         )
         return skill_success("TouchDesigner operators connected.", connection=connection)
+    except TouchDesignerHostLimitedError as exc:
+        return build_touchdesigner_host_limited_error(
+            "connect_operators", reason=exc.reason, message="Operator connection is host-limited."
+        )
     except TouchDesignerOperationError as exc:
         return skill_error("Operator connection failed.", str(exc))
     except Exception as exc:

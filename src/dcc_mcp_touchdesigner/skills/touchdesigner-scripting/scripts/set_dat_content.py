@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from dcc_mcp_touchdesigner.api import skill_entry, skill_error, skill_exception, skill_success
-from dcc_mcp_touchdesigner.operations import TouchDesignerOperationError
+from dcc_mcp_touchdesigner.capability_tiers import build_touchdesigner_host_limited_error
+from dcc_mcp_touchdesigner.operations import TouchDesignerHostLimitedError, TouchDesignerOperationError
 from dcc_mcp_touchdesigner.operations import set_dat_content as _set_dat_content
 
 
@@ -14,6 +15,10 @@ def main(path: str, content: str, expected_sha256: Optional[str] = None) -> dict
     try:
         update = _set_dat_content(path, content, expected_sha256=expected_sha256)
         return skill_success("TouchDesigner DAT content updated.", update=update)
+    except TouchDesignerHostLimitedError as exc:
+        return build_touchdesigner_host_limited_error(
+            "set_dat_content", reason=exc.reason, message="DAT content update is host-limited."
+        )
     except TouchDesignerOperationError as exc:
         return skill_error("DAT content update failed.", str(exc))
     except Exception as exc:

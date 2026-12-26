@@ -16,7 +16,9 @@ from typing import Any
 from dcc_mcp_core.runtime.postcondition import PostconditionCheck, apply_postcondition
 
 from dcc_mcp_touchdesigner.api import skill_entry, skill_error, skill_exception, skill_success
+from dcc_mcp_touchdesigner.capability_tiers import build_touchdesigner_host_limited_error
 from dcc_mcp_touchdesigner.operations import (
+    TouchDesignerHostLimitedError,
     TouchDesignerOperationError,
     expected_operator_parameter_value,
     parameter_values_match,
@@ -41,6 +43,10 @@ def main(path: str, parameter: str, value: Any) -> dict[str, Any]:
                 description="Confirm the evaluated parameter value matches the requested value.",
             ),
             on_unverified="fail",
+        )
+    except TouchDesignerHostLimitedError as exc:
+        return build_touchdesigner_host_limited_error(
+            "set_op_parameter", reason=exc.reason, message="Parameter update is host-limited."
         )
     except TouchDesignerOperationError as exc:
         return skill_error("Parameter update failed.", str(exc))

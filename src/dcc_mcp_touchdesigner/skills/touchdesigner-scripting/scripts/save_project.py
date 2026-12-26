@@ -7,6 +7,7 @@ from typing import Any
 from dcc_mcp_core.runtime.postcondition import PostconditionCheck, apply_postcondition
 
 from dcc_mcp_touchdesigner.api import skill_entry, skill_error, skill_exception, skill_success
+from dcc_mcp_touchdesigner.capability_tiers import build_touchdesigner_host_limited_error
 from dcc_mcp_touchdesigner.operations import (
     TouchDesignerHostLimitedError,
     TouchDesignerOperationError,
@@ -46,12 +47,10 @@ def main(path: str, overwrite: bool = False) -> dict[str, Any]:
             on_unverified="fail",
         )
     except TouchDesignerHostLimitedError as exc:
-        return skill_error(
-            "Project save is host-limited.",
-            exc.code,
-            prompt="Run inside a live TouchDesigner GUI session with dcc-mcp-touchdesigner installed.",
-            host_limited=True,
+        return build_touchdesigner_host_limited_error(
+            "save_project",
             reason=exc.reason,
+            message="Project save is host-limited.",
         )
     except TouchDesignerOperationError as exc:
         return skill_error("Project save failed.", str(exc))

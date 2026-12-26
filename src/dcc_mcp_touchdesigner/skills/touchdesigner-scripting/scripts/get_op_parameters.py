@@ -12,7 +12,9 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from dcc_mcp_touchdesigner.api import skill_entry, skill_error, skill_exception, skill_success
+from dcc_mcp_touchdesigner.capability_tiers import build_touchdesigner_host_limited_error
 from dcc_mcp_touchdesigner.operations import (
+    TouchDesignerHostLimitedError,
     TouchDesignerOperationError,
     get_operator_parameters,
 )
@@ -23,6 +25,10 @@ def main(path: str, names: Optional[list[str]] = None, limit: int = 500) -> dict
     try:
         parameters = get_operator_parameters(path, names=names, limit=limit)
         return skill_success("TouchDesigner parameters inspected.", parameters=parameters)
+    except TouchDesignerHostLimitedError as exc:
+        return build_touchdesigner_host_limited_error(
+            "get_op_parameters", reason=exc.reason, message="Parameter inspection is host-limited."
+        )
     except TouchDesignerOperationError as exc:
         return skill_error("Parameter inspection failed.", str(exc))
     except Exception as exc:

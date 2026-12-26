@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import Any
 
 from dcc_mcp_touchdesigner.api import skill_entry, skill_error, skill_exception, skill_success
-from dcc_mcp_touchdesigner.operations import TouchDesignerOperationError
+from dcc_mcp_touchdesigner.capability_tiers import build_touchdesigner_host_limited_error
+from dcc_mcp_touchdesigner.operations import TouchDesignerHostLimitedError, TouchDesignerOperationError
 from dcc_mcp_touchdesigner.operations import disconnect_operator_input as _disconnect_operator_input
 
 
@@ -14,6 +15,10 @@ def main(path: str, input_index: int = 0) -> dict[str, Any]:
     try:
         result = _disconnect_operator_input(path, input_index=input_index)
         return skill_success("TouchDesigner input disconnected.", disconnection=result)
+    except TouchDesignerHostLimitedError as exc:
+        return build_touchdesigner_host_limited_error(
+            "disconnect_operator_input", reason=exc.reason, message="Input disconnection is host-limited."
+        )
     except TouchDesignerOperationError as exc:
         return skill_error("Input disconnection failed.", str(exc))
     except Exception as exc:

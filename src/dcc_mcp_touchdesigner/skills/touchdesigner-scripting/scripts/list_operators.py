@@ -14,7 +14,8 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from dcc_mcp_touchdesigner.api import skill_entry, skill_error, skill_exception, skill_success
-from dcc_mcp_touchdesigner.operations import TouchDesignerOperationError
+from dcc_mcp_touchdesigner.capability_tiers import build_touchdesigner_host_limited_error
+from dcc_mcp_touchdesigner.operations import TouchDesignerHostLimitedError, TouchDesignerOperationError
 from dcc_mcp_touchdesigner.operations import list_operators as _list_operators
 
 
@@ -28,6 +29,10 @@ def main(
     try:
         listing = _list_operators(path or "/", recurse=recurse, type_filter=type_filter, limit=limit)
         return skill_success("TouchDesigner operators listed.", listing=listing)
+    except TouchDesignerHostLimitedError as exc:
+        return build_touchdesigner_host_limited_error(
+            "list_operators", reason=exc.reason, message="Operator listing is host-limited."
+        )
     except TouchDesignerOperationError as exc:
         return skill_error("Operator listing failed.", str(exc))
     except Exception as exc:

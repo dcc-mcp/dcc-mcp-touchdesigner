@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import Any
 
 from dcc_mcp_touchdesigner.api import skill_entry, skill_error, skill_exception, skill_success
-from dcc_mcp_touchdesigner.operations import TouchDesignerOperationError
+from dcc_mcp_touchdesigner.capability_tiers import build_touchdesigner_host_limited_error
+from dcc_mcp_touchdesigner.operations import TouchDesignerHostLimitedError, TouchDesignerOperationError
 from dcc_mcp_touchdesigner.operations import inspect_operator as _inspect_operator
 
 
@@ -13,6 +14,10 @@ from dcc_mcp_touchdesigner.operations import inspect_operator as _inspect_operat
 def main(path: str) -> dict[str, Any]:
     try:
         return skill_success("TouchDesigner operator inspected.", inspection=_inspect_operator(path))
+    except TouchDesignerHostLimitedError as exc:
+        return build_touchdesigner_host_limited_error(
+            "inspect_operator", reason=exc.reason, message="Operator inspection is host-limited."
+        )
     except TouchDesignerOperationError as exc:
         return skill_error("Operator inspection failed.", str(exc))
     except Exception as exc:

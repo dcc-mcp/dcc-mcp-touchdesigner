@@ -4,6 +4,12 @@ from __future__ import annotations
 
 from dcc_mcp_core import DccCapabilities
 
+from dcc_mcp_touchdesigner.capability_tiers import (
+    assess_tool_capability,
+    touchdesigner_capability_declarations,
+    touchdesigner_capability_registry,
+)
+
 _TOUCHDESIGNER_CAPS = DccCapabilities(
     scene_manager=True,
     transform=True,
@@ -62,3 +68,12 @@ def touchdesigner_capabilities_dict() -> dict:
         "scene_info": caps.scene_info,
         "extensions": caps.extensions,
     }
+
+
+__all__ = [
+    "assess_tool_capability",
+    "touchdesigner_capabilities",
+    "touchdesigner_capabilities_dict",
+    "touchdesigner_capability_declarations",
+    "touchdesigner_capability_registry",
+]
