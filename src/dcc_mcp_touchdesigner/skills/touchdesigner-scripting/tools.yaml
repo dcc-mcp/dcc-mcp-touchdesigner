@@ -272,6 +272,37 @@ tools:
       open_world_hint: true
     tags: [touchdesigner, project, save, artifact]
 
+  - name: open_project
+    description: Open an existing .toe project inside allowed project directories and return read-back project path, host version, and root operator count.
+    source_file: scripts/open_project.py
+    execution: sync
+    job_strategy: monolithic
+    affinity: main
+    enforce_thread_affinity: true
+    timeout_hint_secs: 60
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [path]
+      properties:
+        path: {type: string, minLength: 1, maxLength: 32767}
+    output_schema:
+      type: object
+      required: [success, message, context]
+      properties:
+        success: {type: boolean}
+        message: {type: string}
+        context:
+          type: object
+          required: [project]
+          additionalProperties: true
+    annotations:
+      read_only_hint: false
+      destructive_hint: true
+      idempotent_hint: false
+      open_world_hint: true
+    tags: [touchdesigner, project, open, artifact]
+
   - name: delete_operator
     description: Delete one explicitly addressed non-root TouchDesigner operator.
     source_file: scripts/delete_operator.py

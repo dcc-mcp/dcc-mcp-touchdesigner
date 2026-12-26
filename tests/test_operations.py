@@ -149,6 +149,11 @@ class _Project:
         self.folder = str(target.parent)
         return True
 
+    def load(self, path: str) -> None:
+        target = Path(path)
+        self.name = target.name
+        self.folder = str(target.parent)
+
 
 class _Td:
     def __init__(self) -> None:
@@ -750,3 +755,260 @@ def test_capture_top_requires_a_real_top_family(fake_td, tmp_path):
         capture_top(save_capable_dat.path, str(tmp_path / "must-not-exist.png"))
 
     assert not (tmp_path / "must-not-exist.png").exists()
+
+
+def _load_script(script_name: str):
+    import importlib.util
+
+    script_path = (
+        Path(__file__).parent.parent
+        / "src"
+        / "dcc_mcp_touchdesigner"
+        / "skills"
+        / "touchdesigner-scripting"
+        / "scripts"
+        / f"{script_name}.py"
+    )
+    spec = importlib.util.spec_from_file_location(f"td_skill_script_{script_name}", script_path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_open_project_round_trip_and_readback_summary(fake_td, monkeypatch, tmp_path):
+    from dcc_mcp_touchdesigner.operations import open_project, save_project
+
+    monkeypatch.setenv("DCC_MCP_TOUCHDESIGNER_ALLOWED_PROJECT_ROOTS", str(tmp_path))
+    target = tmp_path / "roundtrip.toe"
+    saved = save_project(str(target))
+    fake_td.project.name = "other.toe"
+    fake_td.project.folder = str(tmp_path)
+
+    opened = open_project(str(target))
+
+    assert opened["path"] == saved["path"]
+    assert opened["active_project_path"] == saved["path"]
+    assert opened["project_name"] == "roundtrip.toe"
+    assert opened["touchdesigner_version"] == "2025.33070"
+    assert opened["root_operator_count"] == 1
+    assert opened["bytes"] == saved["bytes"]
+    assert opened["sha256"] == saved["sha256"]
+
+
+def test_open_project_uses_active_project_folder_as_default_boundary(fake_td, monkeypatch, tmp_path):
+    from dcc_mcp_touchdesigner.operations import TouchDesignerOperationError, open_project
+
+    monkeypatch.delenv("DCC_MCP_TOUCHDESIGNER_ALLOWED_PROJECT_ROOTS", raising=False)
+    allowed_dir = tmp_path / "allowed"
+    outside_dir = tmp_path / "outside"
+    allowed_dir.mkdir()
+    outside_dir.mkdir()
+    allowed_file = allowed_dir / "scene.toe"
+    outside_file = outside_dir / "secret.toe"
+    allowed_file.write_bytes(b"allowed-toe")
+    outside_file.write_bytes(b"outside-toe")
+    fake_td.project.folder = str(allowed_dir)
+
+    opened = open_project(str(allowed_file))
+    assert opened["project_name"] == "scene.toe"
+
+    with pytest.raises(TouchDesignerOperationError, match="outside allowed project directories"):
+        open_project(str(outside_file))
+
+
+def test_open_project_rejects_invalid_and_out_of_bounds_paths(fake_td, monkeypatch, tmp_path):
+    from dcc_mcp_touchdesigner.operations import TouchDesignerOperationError, open_project
+
+    allowed_dir = tmp_path / "allowed"
+    outside_dir = tmp_path / "outside"
+    allowed_dir.mkdir()
+    outside_dir.mkdir()
+    outside_file = outside_dir / "escape.toe"
+    outside_file.write_bytes(b"escape")
+    monkeypatch.setenv("DCC_MCP_TOUCHDESIGNER_ALLOWED_PROJECT_ROOTS", str(allowed_dir))
+
+    with pytest.raises(TouchDesignerOperationError, match="outside allowed project directories"):
+        open_project(str(outside_file))
+    with pytest.raises(TouchDesignerOperationError, match="outside allowed project directories"):
+        open_project(str(allowed_dir / ".." / "outside" / "escape.toe"))
+    with pytest.raises(TouchDesignerOperationError, match="absolute"):
+        open_project("relative.toe")
+    with pytest.raises(TouchDesignerOperationError, match=r"\.toe"):
+        open_project(str(allowed_dir / "wrong.txt"))
+    with pytest.raises(TouchDesignerOperationError, match="not found"):
+        open_project(str(allowed_dir / "missing.toe"))
+    with pytest.raises(TouchDesignerOperationError, match="must be a string"):
+        open_project(allowed_dir / "scene.toe")
+    with pytest.raises(TouchDesignerOperationError, match="null bytes"):
+        open_project(str(allowed_dir / "bad\x00.toe"))
+
+    monkeypatch.delenv("DCC_MCP_TOUCHDESIGNER_ALLOWED_PROJECT_ROOTS", raising=False)
+    fake_td.project.folder = ""
+    with pytest.raises(TouchDesignerOperationError, match="no allowed project directory"):
+        open_project(str(allowed_dir / "scene.toe"))
+
+
+def test_open_project_rejects_symlink_escaping_allowed_root(fake_td, monkeypatch, tmp_path):
+    from dcc_mcp_touchdesigner.operations import TouchDesignerOperationError, open_project
+
+    allowed_dir = tmp_path / "allowed"
+    outside_dir = tmp_path / "outside"
+    allowed_dir.mkdir()
+    outside_dir.mkdir()
+    outside_file = outside_dir / "escape.toe"
+    outside_file.write_bytes(b"escape")
+    link = allowed_dir / "escape_link.toe"
+    try:
+        link.symlink_to(outside_file)
+    except OSError:
+        pytest.skip("symlinks are not permitted in this environment")
+
+    monkeypatch.setenv("DCC_MCP_TOUCHDESIGNER_ALLOWED_PROJECT_ROOTS", str(allowed_dir))
+    with pytest.raises(TouchDesignerOperationError, match="outside allowed project directories"):
+        open_project(str(link))
+
+
+def test_open_and_save_report_host_limited_without_td_or_api(monkeypatch, tmp_path):
+    monkeypatch.setitem(sys.modules, "td", None)
+    monkeypatch.setenv("DCC_MCP_TOUCHDESIGNER_ALLOWED_PROJECT_ROOTS", str(tmp_path))
+    project_file = tmp_path / "demo.toe"
+    project_file.write_bytes(b"toe")
+
+    open_script = _load_script("open_project")
+    save_script = _load_script("save_project")
+
+    open_res = open_script.main(path=str(project_file))
+    save_res = save_script.main(path=str(tmp_path / "out.toe"))
+
+    assert open_res["success"] is False
+    assert open_res["error"] == "host_limited"
+    assert open_res["context"]["host_limited"] is True
+    assert "no native headless" in open_res["context"]["reason"]
+    assert save_res["success"] is False
+    assert save_res["error"] == "host_limited"
+    assert save_res["context"]["host_limited"] is True
+
+
+def test_open_project_reports_host_limited_when_project_load_missing(fake_td, monkeypatch, tmp_path):
+    monkeypatch.setenv("DCC_MCP_TOUCHDESIGNER_ALLOWED_PROJECT_ROOTS", str(tmp_path))
+    project_file = tmp_path / "demo.toe"
+    project_file.write_bytes(b"toe")
+
+    class _NoLoadProject:
+        name = "demo.toe"
+        folder = str(tmp_path)
+
+    fake_td.project = _NoLoadProject()
+    open_script = _load_script("open_project")
+    result = open_script.main(path=str(project_file))
+
+    assert result["success"] is False
+    assert result["error"] == "host_limited"
+    assert result["context"]["host_limited"] is True
+    assert "project.load()" in result["context"]["reason"]
+
+
+def test_scripts_report_verified_postcondition_on_happy_path(fake_td, monkeypatch, tmp_path):
+    monkeypatch.setenv("DCC_MCP_TOUCHDESIGNER_ALLOWED_PROJECT_ROOTS", str(tmp_path))
+    save_script = _load_script("save_project")
+    open_script = _load_script("open_project")
+    create_script = _load_script("create_operator")
+    set_param_script = _load_script("set_op_parameter")
+
+    toe_path = tmp_path / "verified.toe"
+    saved = save_script.main(path=str(toe_path))
+    assert saved["success"] is True
+    assert saved["postcondition"]["verified"] is True
+    assert saved["postcondition"]["schema_version"] == "dcc-mcp.postcondition.v1"
+
+    opened = open_script.main(path=str(toe_path))
+    assert opened["success"] is True
+    assert opened["postcondition"]["verified"] is True
+    assert opened["context"]["project"]["root_operator_count"] == 1
+
+    original_create = fake_td._operators["/project1"].create
+
+    def _registering_create(op_type: str, name: Optional[str] = None):
+        child = original_create(op_type, name)
+        fake_td._operators[child.path] = child
+        return child
+
+    fake_td._operators["/project1"].create = _registering_create
+    created_ok = create_script.main(parent_path="/project1", operator_type="levelTOP", name="grade1")
+    assert created_ok["success"] is True
+    assert created_ok["postcondition"]["verified"] is True
+
+    updated = set_param_script.main(path="/project1/grade1", parameter="gain", value=2.5)
+    assert updated["success"] is True
+    assert updated["postcondition"]["verified"] is True
+
+
+def test_scripts_fail_loudly_on_postcondition_mismatch(fake_td, monkeypatch, tmp_path):
+    monkeypatch.setenv("DCC_MCP_TOUCHDESIGNER_ALLOWED_PROJECT_ROOTS", str(tmp_path))
+    save_script = _load_script("save_project")
+    open_script = _load_script("open_project")
+    create_script = _load_script("create_operator")
+    set_param_script = _load_script("set_op_parameter")
+
+    # 1. open_project: host accepts load() call without switching active project path.
+    toe_path = tmp_path / "target.toe"
+    toe_path.write_bytes(b"touchdesigner-project")
+    fake_td.project.name = "stale.toe"
+    fake_td.project.folder = str(tmp_path)
+    fake_td.project.load = lambda _path: None
+    open_mismatch = open_script.main(path=str(toe_path))
+    assert open_mismatch["success"] is False
+    assert open_mismatch["error"] == "postcondition_unverified"
+    assert open_mismatch["postcondition"]["verified"] is False
+
+    # 2. save_project: host reports save() succeeded but active project path stays stale.
+    out_path = tmp_path / "saved.toe"
+
+    class _StaleSaveProject(_Project):
+        def save(self, path: str) -> bool:
+            Path(path).write_bytes(b"saved-bytes")
+            return True
+
+    fake_td.project = _StaleSaveProject()
+    fake_td.project.name = "stale.toe"
+    fake_td.project.folder = str(tmp_path)
+    save_mismatch = save_script.main(path=str(out_path))
+    assert save_mismatch["success"] is False
+    assert save_mismatch["error"] == "postcondition_unverified"
+    assert save_mismatch["postcondition"]["verified"] is False
+
+    # 3. create_operator: created child is missing when resolved back through td.op().
+    create_mismatch = create_script.main(parent_path="/project1", operator_type="levelTOP", name="ghost1")
+    assert create_mismatch["success"] is False
+    assert create_mismatch["error"] == "postcondition_unverified"
+    assert create_mismatch["postcondition"]["verified"] is False
+
+    # 4. set_op_parameter: host clamps the written value instead of storing the requested one.
+    class _ClampingParameter(_Parameter):
+        @property
+        def val(self):
+            return self._val
+
+        @val.setter
+        def val(self, value):
+            self._val = min(float(value), 1.0)
+
+    fake_td._operators["/project1/noise1"].par = _ParameterCollection([_ClampingParameter("gain", 0.5)])
+    param_mismatch = set_param_script.main(path="/project1/noise1", parameter="gain", value=2.5)
+    assert param_mismatch["success"] is False
+    assert param_mismatch["error"] == "postcondition_unverified"
+    assert param_mismatch["postcondition"]["verified"] is False
+    assert param_mismatch["postcondition"]["actual"] == 1.0
+    assert param_mismatch["postcondition"]["expected"] == 2.5
+
+
+def test_parameter_values_match_distinguishes_bool_from_int():
+    from dcc_mcp_touchdesigner.operations import parameter_values_match
+
+    assert parameter_values_match(True, True) is True
+    assert parameter_values_match(True, 1) is False
+    assert parameter_values_match(False, 0) is False
+    assert parameter_values_match(1, 1.0) is True
+    assert parameter_values_match(1.0, 1.0 + 1e-10) is True
+    assert parameter_values_match(1.0, 1.5) is False

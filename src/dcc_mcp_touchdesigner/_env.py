@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Optional
+from pathlib import Path
+from typing import Optional, Sequence
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +22,7 @@ ENV_ENABLE_GATEWAY_FAILOVER = "DCC_MCP_TOUCHDESIGNER_ENABLE_GATEWAY_FAILOVER"
 ENV_READINESS_TIMEOUT_SECS = "DCC_MCP_TOUCHDESIGNER_READINESS_TIMEOUT_SECS"
 ENV_PROJECT_TOOLS = "DCC_MCP_TOUCHDESIGNER_PROJECT_TOOLS"
 ENV_RESOURCES = "DCC_MCP_TOUCHDESIGNER_RESOURCES"
+ENV_ALLOWED_PROJECT_ROOTS = "DCC_MCP_TOUCHDESIGNER_ALLOWED_PROJECT_ROOTS"
 
 _TRUTHY = ("1", "true", "yes", "on")
 
@@ -96,3 +98,29 @@ def resolve_project_tools_enabled(flag: Optional[bool] = None) -> bool:
 
 def resolve_resources_enabled(flag: Optional[bool] = None) -> bool:
     return _resolve_opt_out(ENV_RESOURCES, flag)
+
+
+def resolve_allowed_project_roots(explicit: Optional[Sequence[str | Path]] = None) -> tuple[Path, ...]:
+    """Return configured absolute directory boundaries for ``open_project``.
+
+    Precedence: explicit Python argument > ``DCC_MCP_TOUCHDESIGNER_ALLOWED_PROJECT_ROOTS``.
+    Returns an empty tuple when unset so callers can apply a safe fallback or fail closed.
+    """
+    raw_entries: Sequence[str | Path]
+    if explicit is not None:
+        raw_entries = explicit
+    else:
+        raw = os.environ.get(ENV_ALLOWED_PROJECT_ROOTS, "").strip()
+        if not raw:
+            return ()
+        raw_entries = [entry for entry in raw.split(os.pathsep) if entry.strip()]
+    roots: list[Path] = []
+    for entry in raw_entries:
+        text = str(entry).strip()
+        if not text or "\x00" in text:
+            raise ValueError("allowed project root must be a non-empty path without null bytes")
+        candidate = Path(text).expanduser()
+        if not candidate.is_absolute():
+            raise ValueError(f"allowed project root must be absolute: {text}")
+        roots.append(candidate.resolve(strict=False))
+    return tuple(roots)
