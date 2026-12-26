@@ -13,8 +13,8 @@ metadata:
 
 # TouchDesigner Scripting
 
-Use these 21 bounded tools to inspect, author, connect, validate, save, and
-capture a live TouchDesigner project. Every tool declares `affinity: main`;
+Use these 22 bounded tools to inspect, author, connect, validate, save, open,
+and capture a live TouchDesigner project. Every tool declares `affinity: main`;
 never access TouchDesigner operators from a background thread.
 
 ## Recommended workflow
@@ -35,14 +35,27 @@ never access TouchDesigner operators from a background thread.
 6. Read/write arbitrary Unicode Text/Table DAT content without a language
    allowlist, using SHA-256 optimistic concurrency, and control root time
    through the typed timeline tools.
-7. Export a representative TOP with `capture_top` and save the project with
-   `save_project`; both return artifact hashes.
+7. Export a representative TOP with `capture_top`, save the project with
+   `save_project`, and reopen an allowed `.toe` project with `open_project`.
+   Key mutating and delivery tools (`save_project`, `open_project`,
+   `create_operator`, `set_op_parameter`) verify post-condition readback via
+   `dcc_mcp_core.runtime.postcondition` and return `postcondition_unverified`
+   instead of silent success on mismatch.
 8. Use `delete_operator` only for explicitly named non-root nodes.
 
 ## Safety
 
 - `save_project` and `capture_top` reject existing files unless `overwrite` is
   explicitly true.
+- `open_project` only accepts absolute `.toe` paths inside
+  `DCC_MCP_TOUCHDESIGNER_ALLOWED_PROJECT_ROOTS` (falling back to the active
+  project folder when configured); traversal and out-of-bounds paths are
+  rejected before loading. Pre-load size and SHA-256 inspection read from one
+  opened regular-file descriptor (walking with `dir_fd` / `O_NOFOLLOW` where
+  supported). Because TouchDesigner's `project.load()` accepts only a path
+  string, restrict write access on allowed project directories to trusted
+  principals. Hosts without a live `td` runtime or callable
+  `project.load()` / `project.save()` report `host_limited`.
 - `/` cannot be deleted.
 - Recursive graph, parameter, connector, JSON, and DAT results have explicit
   size/count limits.

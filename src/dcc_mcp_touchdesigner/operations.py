@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import math
+import os
 import re
+import stat
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Optional, Sequence, Union
 
+from dcc_mcp_touchdesigner._env import ENV_ALLOWED_PROJECT_ROOTS, resolve_allowed_project_roots
 from dcc_mcp_touchdesigner._host_info import touchdesigner_release
 
 MAX_OPERATOR_RESULTS = 5_000
@@ -35,9 +39,26 @@ class TouchDesignerOperationError(RuntimeError):
     """Raised when a typed host operation cannot satisfy its contract."""
 
 
-def _td() -> Any:
-    import td
+class TouchDesignerHostLimitedError(TouchDesignerOperationError):
+    """Raised when the current TouchDesigner host lacks a required API or mode."""
 
+    code = "host_limited"
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+def _td() -> Any:
+    try:
+        import td
+    except ModuleNotFoundError as exc:
+        if exc.name == "td":
+            raise TouchDesignerHostLimitedError(
+                "TouchDesigner Python API ('td') is unavailable outside a live TouchDesigner session; "
+                "TouchDesigner has no native headless .toe execution mode."
+            ) from exc
+        raise
     return td
 
 
@@ -937,36 +958,274 @@ def delete_operator(path: str) -> dict[str, Any]:
     return {"deleted": summary, "verified_deleted": True}
 
 
+def _active_project_path(project: Any) -> Optional[Path]:
+    active_name = str(getattr(project, "name", "")).strip()
+    active_folder = str(getattr(project, "folder", "")).strip()
+    if not active_name or not active_folder:
+        return None
+    folder = Path(active_folder).expanduser()
+    if not folder.is_absolute():
+        return None
+    return (folder / active_name).resolve(strict=False)
+
+
+def read_active_project_path() -> str:
+    """Read back the normalized active project path from TouchDesigner."""
+    active = _active_project_path(_td().project)
+    return str(active) if active is not None else ""
+
+
+def read_root_operator_count() -> int:
+    """Read back the direct child count under TouchDesigner's root operator."""
+    root = _td().op("/")
+    if root is None:
+        raise TouchDesignerOperationError("root operator '/' is unavailable")
+    return len(getattr(root, "children", ()))
+
+
+def read_project_file_state(path: str) -> dict[str, Any]:
+    """Read back on-disk existence, byte size, and SHA-256 for a project file."""
+    target = Path(path).expanduser().resolve(strict=False)
+    if not target.is_file():
+        return {"exists": False, "bytes": 0, "sha256": ""}
+    return {
+        "exists": True,
+        "bytes": target.stat().st_size,
+        "sha256": _sha256_file(target),
+    }
+
+
+def read_operator_identity(path: str) -> dict[str, str]:
+    """Read back one operator's canonical path and type for postcondition checks."""
+    summary = operator_summary(_resolve_operator(path))
+    return {"path": summary["path"], "type": summary["type"]}
+
+
+def read_operator_parameter_value(path: str, parameter: str) -> Any:
+    """Read back one operator parameter's evaluated JSON-safe value."""
+    operator = _resolve_operator(path)
+    exact_parameter = _require_name(parameter, "parameter")
+    parameter_ref = operator.par[exact_parameter]
+    if parameter_ref is None:
+        raise TouchDesignerOperationError(f"parameter not found on {path}: {parameter}")
+    return _json_value(parameter_ref.eval())
+
+
+def paths_match(actual: Any, expected: Any) -> bool:
+    """Compare two filesystem paths after normalization and case folding."""
+    if not isinstance(actual, str) or not isinstance(expected, str) or not actual or not expected:
+        return False
+    left = os.path.normcase(str(Path(actual).expanduser().resolve(strict=False)))
+    right = os.path.normcase(str(Path(expected).expanduser().resolve(strict=False)))
+    return left == right
+
+
+def expected_operator_parameter_value(path: str, parameter: str, value: Any) -> Any:
+    """Resolve the canonical expected readback value for a parameter assignment.
+
+    Menu parameters accept integer indices while ``Par.eval()`` returns the
+    selected name from ``menuNames``. Out-of-range indices, booleans, and
+    parameters with ``isMenu is False`` keep the raw requested value so host
+    clamping still fails postcondition verification.
+    """
+    if type(value) is int:
+        operator = _resolve_operator(path)
+        exact_parameter = _require_name(parameter, "parameter")
+        parameter_ref = operator.par[exact_parameter]
+        if parameter_ref is not None and getattr(parameter_ref, "isMenu", None) is not False:
+            menu_names = getattr(parameter_ref, "menuNames", None)
+            if isinstance(menu_names, (list, tuple)) and 0 <= value < len(menu_names):
+                selected = menu_names[value]
+                if isinstance(selected, str):
+                    return selected
+    return value
+
+
+def parameter_values_match(actual: Any, expected: Any) -> bool:
+    """Compare a read-back parameter value without treating booleans as ints."""
+    if isinstance(actual, bool) or isinstance(expected, bool):
+        return type(actual) is type(expected) and actual is expected
+    if isinstance(actual, int) and isinstance(expected, int):
+        return actual == expected
+    if isinstance(actual, (int, float)) and isinstance(expected, (int, float)):
+        return (
+            math.isfinite(float(actual))
+            and math.isfinite(float(expected))
+            and math.isclose(float(actual), float(expected), rel_tol=1e-6, abs_tol=1e-9)
+        )
+    return actual == expected
+
+
+def _validate_toe_path(path: str, *, field: str = "project path") -> Path:
+    if not isinstance(path, str):
+        raise TouchDesignerOperationError(f"{field} must be a string")
+    if not path.strip() or "\x00" in path:
+        raise TouchDesignerOperationError(f"{field} must be a non-empty path without null bytes")
+    requested_path = Path(path).expanduser()
+    if not requested_path.is_absolute():
+        raise TouchDesignerOperationError(f"{field} must be absolute")
+    resolved = requested_path.resolve(strict=False)
+    if resolved.suffix.lower() != ".toe":
+        raise TouchDesignerOperationError(f"{field} must use the .toe extension")
+    return resolved
+
+
+def _is_within_root(target: Path, root: Path) -> bool:
+    try:
+        target.relative_to(root)
+        return True
+    except ValueError:
+        return False
+
+
+def _allowed_roots_for_open(allowed_roots: Optional[Sequence[Union[str, Path]]]) -> tuple[Path, ...]:
+    try:
+        configured = resolve_allowed_project_roots(allowed_roots)
+    except ValueError as exc:
+        raise TouchDesignerOperationError(str(exc)) from exc
+    if configured:
+        return configured
+    project = _td().project
+    active_folder = str(getattr(project, "folder", "")).strip()
+    if active_folder:
+        folder = Path(active_folder).expanduser()
+        if folder.is_absolute():
+            return (folder.resolve(strict=False),)
+    raise TouchDesignerOperationError(f"no allowed project directory is configured; set {ENV_ALLOWED_PROJECT_ROOTS}")
+
+
+def _read_regular_file_state(target: Path, *, root: Optional[Path] = None) -> tuple[int, str]:
+    """Read size and SHA-256 from one opened regular-file descriptor.
+
+    On platforms with ``dir_fd``, ``O_DIRECTORY``, and ``O_NOFOLLOW``, walks
+    from ``root`` without following symlinks so pre-load inspection binds to
+    the in-root regular file. Note that TouchDesigner's ``project.load()``
+    accepts only a path string, so callers must still restrict write access
+    on allowed project directories to trusted principals.
+    """
+    use_dir_fd = (
+        root is not None and hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_DIRECTORY") and os.open in os.supports_dir_fd
+    )
+    if use_dir_fd:
+        rel_parts = target.relative_to(root).parts
+        if not rel_parts:
+            raise TouchDesignerOperationError(f"project file not found: {target}")
+        dir_fd: Optional[int] = None
+        try:
+            dir_fd = os.open(str(root), os.O_RDONLY | os.O_DIRECTORY)
+            for part in rel_parts[:-1]:
+                next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dir_fd)
+                os.close(dir_fd)
+                dir_fd = next_fd
+            file_fd = os.open(rel_parts[-1], os.O_RDONLY | os.O_NOFOLLOW, dir_fd=dir_fd)
+        except OSError as exc:
+            if exc.errno == errno.ELOOP:
+                raise TouchDesignerOperationError(
+                    f"project path traversed a symlink after validation: {target}"
+                ) from exc
+            raise TouchDesignerOperationError(f"project file not found: {target}") from exc
+        finally:
+            if dir_fd is not None:
+                os.close(dir_fd)
+    else:
+        flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+        try:
+            file_fd = os.open(str(target), flags)
+        except OSError as exc:
+            if exc.errno == errno.ELOOP:
+                raise TouchDesignerOperationError(
+                    f"project path traversed a symlink after validation: {target}"
+                ) from exc
+            raise TouchDesignerOperationError(f"project file not found: {target}") from exc
+
+    try:
+        file_stat = os.fstat(file_fd)
+        if not stat.S_ISREG(file_stat.st_mode):
+            raise TouchDesignerOperationError(f"project file not found: {target}")
+        stream = os.fdopen(file_fd, "rb")
+    except OSError as exc:
+        os.close(file_fd)
+        raise TouchDesignerOperationError(f"project file not found: {target}") from exc
+    except Exception:
+        os.close(file_fd)
+        raise
+
+    with stream:
+        digest = hashlib.sha256()
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+        return file_stat.st_size, digest.hexdigest()
+
+
+def open_project(path: str, *, allowed_roots: Optional[Sequence[Union[str, Path]]] = None) -> dict[str, Any]:
+    """Open an existing .toe project inside allowed project directories.
+
+    Containment and pre-load hashing bind to one opened regular-file handle
+    (using ``dir_fd`` and ``O_NOFOLLOW`` when supported by the OS). Because
+    TouchDesigner's ``project.load()`` only accepts a filesystem path string,
+    callers must restrict write access on allowed root directories to trusted
+    principals to prevent concurrent path replacement before the host opens it.
+    """
+    target = _validate_toe_path(path)
+    roots = _allowed_roots_for_open(allowed_roots)
+    matched_root = next((root for root in roots if _is_within_root(target, root)), None)
+    if matched_root is None:
+        raise TouchDesignerOperationError(f"project path is outside allowed project directories: {target}")
+    target_size, target_hash = _read_regular_file_state(target, root=matched_root)
+
+    td = _td()
+    project = td.project
+    load = getattr(project, "load", None)
+    if not callable(load):
+        raise TouchDesignerHostLimitedError(
+            "TouchDesigner host does not expose callable project.load() for opening .toe projects."
+        )
+    loaded = load(str(target))
+    if loaded is False:
+        raise TouchDesignerOperationError(f"TouchDesigner did not load the project: {target}")
+
+    active_project = td.project
+    app = td.app
+    root = td.op("/")
+    active_path = _active_project_path(active_project)
+    return {
+        "path": str(target),
+        "active_project_path": str(active_path) if active_path is not None else "",
+        "project_name": _bounded_text(getattr(active_project, "name", ""), max_chars=256),
+        "touchdesigner_version": _bounded_text(touchdesigner_release(app), max_chars=128),
+        "touchdesigner_generation": _bounded_text(getattr(app, "version", ""), max_chars=128),
+        "touchdesigner_build": _bounded_text(getattr(app, "build", ""), max_chars=128),
+        "root_operator_count": len(getattr(root, "children", ())) if root is not None else 0,
+        "bytes": target_size,
+        "sha256": target_hash,
+    }
+
+
 def save_project(path: str, *, overwrite: bool = False) -> dict[str, Any]:
     if type(overwrite) is not bool:
         raise TouchDesignerOperationError("overwrite must be a boolean")
-    if not isinstance(path, str):
-        raise TouchDesignerOperationError("project path must be a string")
-    requested_path = Path(path).expanduser()
-    if not requested_path.is_absolute():
-        raise TouchDesignerOperationError("project path must be absolute")
-    output_path = requested_path.resolve()
-    if output_path.suffix.lower() != ".toe":
-        raise TouchDesignerOperationError("project path must use the .toe extension")
+    output_path = _validate_toe_path(path)
     if output_path.exists() and not overwrite:
         raise TouchDesignerOperationError(f"project already exists: {output_path}")
-    output_path.parent.mkdir(parents=True, exist_ok=True)
     project = _td().project
-    saved = bool(project.save(str(output_path)))
+    save = getattr(project, "save", None)
+    if not callable(save):
+        raise TouchDesignerHostLimitedError(
+            "TouchDesigner host does not expose callable project.save() for saving .toe projects."
+        )
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    saved = bool(save(str(output_path)))
     if not saved or not output_path.is_file():
         raise TouchDesignerOperationError(f"TouchDesigner did not save the project: {output_path}")
     output_hash = _sha256_file(output_path)
     active_path = output_path
-    active_name = str(getattr(project, "name", "")).strip()
-    active_folder = str(getattr(project, "folder", "")).strip()
-    if active_name and active_folder:
-        candidate = (Path(active_folder).expanduser() / active_name).resolve()
-        if candidate.is_file():
-            active_path = candidate
-            if _sha256_file(active_path) != output_hash:
-                raise TouchDesignerOperationError(
-                    "TouchDesigner saved an incremented project that does not match the requested path"
-                )
+    candidate = _active_project_path(project)
+    if candidate is not None and candidate.is_file():
+        active_path = candidate
+        if _sha256_file(active_path) != output_hash:
+            raise TouchDesignerOperationError(
+                "TouchDesigner saved an incremented project that does not match the requested path"
+            )
     return {
         "path": str(output_path),
         "active_project_path": str(active_path),
@@ -1010,12 +1269,14 @@ def capture_top(path: str, output_path: str, *, overwrite: bool = False) -> dict
 
 
 __all__ = [
+    "TouchDesignerHostLimitedError",
     "TouchDesignerOperationError",
     "capture_top",
     "connect_operators",
     "create_operator",
     "delete_operator",
     "disconnect_operator_input",
+    "expected_operator_parameter_value",
     "get_dat_content",
     "get_operator_parameters",
     "get_project_info",
@@ -1024,9 +1285,17 @@ __all__ = [
     "inspect_network_errors",
     "inspect_operator",
     "list_operators",
+    "open_project",
     "operator_summary",
+    "parameter_values_match",
+    "paths_match",
     "profile_cook_times",
     "pulse_operator_parameter",
+    "read_active_project_path",
+    "read_operator_identity",
+    "read_operator_parameter_value",
+    "read_project_file_state",
+    "read_root_operator_count",
     "save_project",
     "set_dat_content",
     "set_operator_flags",
