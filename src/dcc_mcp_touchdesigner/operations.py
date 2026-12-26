@@ -14,6 +14,7 @@ from typing import Any, Optional, Sequence, Union
 
 from dcc_mcp_touchdesigner._env import ENV_ALLOWED_PROJECT_ROOTS, resolve_allowed_project_roots
 from dcc_mcp_touchdesigner._host_info import touchdesigner_release
+from dcc_mcp_touchdesigner.capability_tiers import touchdesigner_capability_declarations
 
 MAX_OPERATOR_RESULTS = 5_000
 DEFAULT_OPERATOR_RESULTS = 500
@@ -180,9 +181,10 @@ def get_project_info() -> dict[str, Any]:
     project = td.project
     app = td.app
     root = td.op("/")
+    release = _bounded_text(touchdesigner_release(app), max_chars=128)
     return {
         "project_name": _bounded_text(project.name, max_chars=256),
-        "touchdesigner_version": _bounded_text(touchdesigner_release(app), max_chars=128),
+        "touchdesigner_version": release,
         "touchdesigner_generation": _bounded_text(getattr(app, "version", ""), max_chars=128),
         "touchdesigner_build": _bounded_text(getattr(app, "build", ""), max_chars=128),
         "product": _bounded_text(app.product, max_chars=128),
@@ -190,6 +192,7 @@ def get_project_info() -> dict[str, Any]:
         "cook_rate": float(project.cookRate),
         "real_time": bool(getattr(project, "realTime", True)),
         "root_operator_count": len(getattr(root, "children", ())) if root is not None else 0,
+        "capability_tiers": touchdesigner_capability_declarations(host_version=release),
     }
 
 

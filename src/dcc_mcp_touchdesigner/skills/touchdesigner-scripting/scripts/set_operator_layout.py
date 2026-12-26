@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from dcc_mcp_touchdesigner.api import skill_entry, skill_error, skill_exception, skill_success
-from dcc_mcp_touchdesigner.operations import TouchDesignerOperationError
+from dcc_mcp_touchdesigner.capability_tiers import build_touchdesigner_host_limited_error
+from dcc_mcp_touchdesigner.operations import TouchDesignerHostLimitedError, TouchDesignerOperationError
 from dcc_mcp_touchdesigner.operations import set_operator_layout as _set_operator_layout
 
 
@@ -21,6 +22,10 @@ def main(
         return skill_success(
             "TouchDesigner operator layout updated.",
             update=_set_operator_layout(path, x=x, y=y, width=width, height=height),
+        )
+    except TouchDesignerHostLimitedError as exc:
+        return build_touchdesigner_host_limited_error(
+            "set_operator_layout", reason=exc.reason, message="Operator layout update is host-limited."
         )
     except TouchDesignerOperationError as exc:
         return skill_error("Operator layout update failed.", str(exc))

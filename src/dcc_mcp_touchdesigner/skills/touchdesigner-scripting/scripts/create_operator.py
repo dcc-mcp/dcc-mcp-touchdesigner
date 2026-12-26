@@ -7,7 +7,12 @@ from typing import Any, Optional
 from dcc_mcp_core.runtime.postcondition import PostconditionCheck, apply_postcondition
 
 from dcc_mcp_touchdesigner.api import skill_entry, skill_error, skill_exception, skill_success
-from dcc_mcp_touchdesigner.operations import TouchDesignerOperationError, read_operator_identity
+from dcc_mcp_touchdesigner.capability_tiers import build_touchdesigner_host_limited_error
+from dcc_mcp_touchdesigner.operations import (
+    TouchDesignerHostLimitedError,
+    TouchDesignerOperationError,
+    read_operator_identity,
+)
 from dcc_mcp_touchdesigner.operations import create_operator as _create_operator
 
 
@@ -26,6 +31,10 @@ def main(parent_path: str, operator_type: str, name: Optional[str] = None) -> di
                 description="Confirm the created operator resolves with the expected path and type.",
             ),
             on_unverified="fail",
+        )
+    except TouchDesignerHostLimitedError as exc:
+        return build_touchdesigner_host_limited_error(
+            "create_operator", reason=exc.reason, message="Operator creation is host-limited."
         )
     except TouchDesignerOperationError as exc:
         return skill_error("Operator creation failed.", str(exc))
