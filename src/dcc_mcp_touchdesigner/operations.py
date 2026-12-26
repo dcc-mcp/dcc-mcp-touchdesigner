@@ -1139,15 +1139,18 @@ def _read_regular_file_state(target: Path, *, root: Optional[Path] = None) -> tu
             raise TouchDesignerOperationError(f"project file not found: {target}") from exc
 
     try:
+        file_stat = os.fstat(file_fd)
+        if not stat.S_ISREG(file_stat.st_mode):
+            raise TouchDesignerOperationError(f"project file not found: {target}")
         stream = os.fdopen(file_fd, "rb")
+    except OSError as exc:
+        os.close(file_fd)
+        raise TouchDesignerOperationError(f"project file not found: {target}") from exc
     except Exception:
         os.close(file_fd)
         raise
 
     with stream:
-        file_stat = os.fstat(stream.fileno())
-        if not stat.S_ISREG(file_stat.st_mode):
-            raise TouchDesignerOperationError(f"project file not found: {target}")
         digest = hashlib.sha256()
         for block in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(block)

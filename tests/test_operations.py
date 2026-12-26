@@ -1122,6 +1122,9 @@ def test_open_project_rejects_post_validation_symlink_swap(fake_td, monkeypatch,
 
 
 def test_open_project_rejects_non_regular_file(fake_td, monkeypatch, tmp_path):
+    import os
+    import stat
+
     from dcc_mcp_touchdesigner.operations import TouchDesignerOperationError, open_project
 
     allowed_dir = tmp_path / "allowed"
@@ -1131,3 +1134,13 @@ def test_open_project_rejects_non_regular_file(fake_td, monkeypatch, tmp_path):
 
     with pytest.raises(TouchDesignerOperationError, match="not found"):
         open_project(str(dir_as_toe))
+
+    # Simulate POSIX where os.open() succeeds on a directory and os.fdopen() would raise IsADirectoryError.
+    closed_fds = []
+    monkeypatch.setattr(os, "open", lambda *_args, **_kwargs: 42)
+    monkeypatch.setattr(os, "fstat", lambda _fd: SimpleNamespace(st_mode=stat.S_IFDIR))
+    monkeypatch.setattr(os, "close", closed_fds.append)
+    monkeypatch.setattr(os, "fdopen", lambda *_args, **_kwargs: pytest.fail("fdopen must not run before fstat"))
+    with pytest.raises(TouchDesignerOperationError, match="not found"):
+        open_project(str(dir_as_toe))
+    assert closed_fds == [42]
