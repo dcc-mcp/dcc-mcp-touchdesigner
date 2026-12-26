@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.9](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/compare/v0.1.8...v0.1.9) (2026-12-26)
+
+
+### Features
+
+* add TouchDesigner project opening and verify write results ([#34](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/issues/34)) ([54f3768](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/commit/54f37681c0173a003b52b0b2cd5abd09304319a0))
+* adopt dcc-mcp-core CapabilityTier declarations ([#35](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/issues/35)) ([8c24859](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/commit/8c248592268b6d1540d2a2aabe1acff13c6aef30))
+
+
+### Documentation
+
+* make dccmcp the standard install path ([#24](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/issues/24)) ([eb17ecc](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/commit/eb17ecc8f006cdd2a486119226a4b24cd60c33d2))
+* refresh the generated DCC Buddy host matrix pointer ([#33](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/issues/33)) ([f3c8d76](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/commit/f3c8d76256cc89ce82e29d426151c21703b0138d))
+
 ## [0.1.8](https://github.com/dcc-mcp/dcc-mcp-touchdesigner/compare/v0.1.7...v0.1.8) (2026-12-20)
 
 
