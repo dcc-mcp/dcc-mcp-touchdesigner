@@ -1116,9 +1116,10 @@ def test_open_project_rejects_post_validation_symlink_swap(fake_td, monkeypatch,
     def _raise_eloop(*_args, **_kwargs):
         raise OSError(errno.ELOOP, "Too many levels of symbolic links")
 
-    monkeypatch.setattr(os, "open", _raise_eloop)
-    with pytest.raises(TouchDesignerOperationError, match="symlink after validation"):
-        open_project(str(toe_file))
+    with monkeypatch.context() as mp:
+        mp.setattr(os, "open", _raise_eloop)
+        with pytest.raises(TouchDesignerOperationError, match="symlink after validation"):
+            open_project(str(toe_file))
 
 
 def test_open_project_rejects_non_regular_file(fake_td, monkeypatch, tmp_path):
@@ -1136,11 +1137,13 @@ def test_open_project_rejects_non_regular_file(fake_td, monkeypatch, tmp_path):
         open_project(str(dir_as_toe))
 
     # Simulate POSIX where os.open() succeeds on a directory and os.fdopen() would raise IsADirectoryError.
+    # Scope patches tightly so pytest's capture teardown never sees fake os.fstat/os.close functions.
     closed_fds = []
-    monkeypatch.setattr(os, "open", lambda *_args, **_kwargs: 42)
-    monkeypatch.setattr(os, "fstat", lambda _fd: SimpleNamespace(st_mode=stat.S_IFDIR))
-    monkeypatch.setattr(os, "close", closed_fds.append)
-    monkeypatch.setattr(os, "fdopen", lambda *_args, **_kwargs: pytest.fail("fdopen must not run before fstat"))
-    with pytest.raises(TouchDesignerOperationError, match="not found"):
-        open_project(str(dir_as_toe))
+    with monkeypatch.context() as mp:
+        mp.setattr(os, "open", lambda *_args, **_kwargs: 42)
+        mp.setattr(os, "fstat", lambda _fd: SimpleNamespace(st_mode=stat.S_IFDIR))
+        mp.setattr(os, "close", closed_fds.append)
+        mp.setattr(os, "fdopen", lambda *_args, **_kwargs: pytest.fail("fdopen must not run before fstat"))
+        with pytest.raises(TouchDesignerOperationError, match="not found"):
+            open_project(str(dir_as_toe))
     assert closed_fds == [42]
